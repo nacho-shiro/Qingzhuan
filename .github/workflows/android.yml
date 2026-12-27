@@ -38,6 +38,8 @@ jobs:
         run: |
           python -m pip install playwright
           python -m playwright install chromium
+          python tests/package.py --apk build/unsigned.apk
+          if ($LASTEXITCODE) {throw 'Package check failed'}
           python tests/ui.py --apk build/unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -73,11 +75,25 @@ jobs:
           if [[ -e /dev/kvm ]]; then sudo chown "$USER" /dev/kvm; fi
           image="system-images;android-${API};google_apis;x86_64"
           sdkmanager "emulator" "platform-tools" "$image" > "$RUNNER_TEMP/install.log"
-          echo no | avdmanager create avd -n qa -k "$image" --force
-          emulator -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 &
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n qa -p "$ANDROID_AVD_HOME/qa.avd" -k "$image" --device pixel --force
+          test -s "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          if [[ ! -f "$ANDROID_AVD_HOME/qa.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$API" > "$ANDROID_AVD_HOME/qa.ini"
+          fi
+          emulator -list-avds
+          adb start-server
+          emulator -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 &
           emulator_pid=$!
-          trap 'tail -30 "$RUNNER_TEMP/avd.log"; kill "$emulator_pid" || true' EXIT
-          timeout 360 bash -c 'adb wait-for-device; until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          trap 'tail -40 "$RUNNER_TEMP/avd.log"; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$emulator_pid" || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 3
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent 82
           adb install smoke.apk
           timeout 180 adb shell am instrument -w app.qingzhuan.qa/app.qingzhuan.Smoke | tee smoke.log
