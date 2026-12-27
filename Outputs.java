@@ -27,6 +27,11 @@ final class Outputs {
   for(int i=0;i<entries.length();i++)if(entries.optJSONArray(i).optString(0).equals(u))return;
   try{host.getContentResolver().releasePersistableUriPermission(Uri.parse(u),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
  }
+ void forget(int index){
+  if(index==-1){while(entries.length()>0)remove(entries.length()-1);}
+  else if(index>=0&&index<entries.length())remove(index);
+  save();
+ }
  void show(){
   int count=entries.length();
   AlertDialog.Builder b=new AlertDialog.Builder(host).setTitle("本地导出记录 · "+count).setNegativeButton("关闭",null);
@@ -40,7 +45,7 @@ final class Outputs {
  }
  private void confirm(int index){
   new AlertDialog.Builder(host).setMessage(index<0?"清空所有本地记录？保留已导出的文件。":"移除这条记录？保留已导出的文件。")
-   .setPositiveButton("确认",(d,i)->{if(index<0){while(entries.length()>0)remove(entries.length()-1);}else remove(index);save();show();})
+   .setPositiveButton("确认",(d,i)->{forget(index);show();})
    .setNegativeButton("取消",(d,i)->show()).show();
  }
  void detail(int index){

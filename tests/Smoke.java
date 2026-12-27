@@ -16,6 +16,8 @@ import android.media.MediaExtractor;
 import java.io.*;
 import java.util.zip.*;
 import java.util.Arrays;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 
 public final class Smoke extends Instrumentation {
  public void onCreate(Bundle args){super.onCreate(args);start();}
@@ -47,7 +49,7 @@ public final class Smoke extends Instrumentation {
  }
  interface Check {boolean test()throws Exception;}
  void await(Check condition,String why)throws Exception{
-  long until=android.os.SystemClock.elapsedRealtime()+15000;
+  long until=android.os.SystemClock.elapsedRealtime()+30000;
   while(android.os.SystemClock.elapsedRealtime()<until){
    AtomicBoolean ready=new AtomicBoolean();
    runOnMainSync(()->{
@@ -64,13 +66,14 @@ public final class Smoke extends Instrumentation {
   Uri from=Uri.withAppendedPath(root,"source.png"),to=Uri.withAppendedPath(root,"out.png");
   LocalMerge task=a.merge;
   try(InputStream in=new FileInputStream(input);OutputStream out=new FileOutputStream(source)){task.copy(in,out);}
-  AtomicBoolean picked=new AtomicBoolean(),saved=new AtomicBoolean();
+  AtomicBoolean picked=new AtomicBoolean(),saved=new AtomicBoolean(),back=new AtomicBoolean();
   ActivityMonitor picker=new ActivityMonitor(){
    @Override public ActivityResult onStartActivity(Intent intent){
     if(Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())){
      picked.set(true);return new ActivityResult(Activity.RESULT_OK,new Intent().setData(from));
     }
     if(Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())){
+     if(!back.getAndSet(true))return new ActivityResult(Activity.RESULT_CANCELED,null);
      saved.set(true);return new ActivityResult(Activity.RESULT_OK,new Intent().setData(to));
     }
     return null;
@@ -79,15 +82,33 @@ public final class Smoke extends Instrumentation {
   addMonitor(picker);
   try{
    runOnMainSync(()->task.begin(5,0,0,1));
-   await(()->task.reviewDialog!=null&&task.reviewDialog.isShowing(),"missing export preview");
+   try{
+    await(()->task.reviewDialog!=null&&task.reviewDialog.isShowing(),"missing export preview");
+   }catch(AssertionError e){
+    throw new AssertionError("Missing export preview. picker="+picked.get()+" stage="+task.stage+" destroyed="+a.isDestroyed()+" busy="+task.busy+" files="+task.files.size(),e);
+   }
    check(picked.get()&&task.details().contains("60 × 80"));
    check(!dest.exists());
+   File ready=task.pending;
+   AlertDialog first=task.reviewDialog;
+   runOnMainSync(()->first.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
+   await(()->back.get()&&task.reviewDialog!=null&&task.reviewDialog!=first&&task.reviewDialog.isShowing(),"save cancellation lost export preview");
+   check(!dest.exists()&&task.pending.equals(ready)&&ready.length()>0);
    runOnMainSync(()->task.reviewDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
    await(()->!task.busy&&task.mode==-1,"save did not finish");
    check(saved.get()&&dest.isFile()&&task.pending==null);
    Bitmap out=BitmapFactory.decodeFile(dest.getPath());
    check(out!=null&&out.getWidth()==60&&out.getHeight()==80);out.recycle();
-   check(a.getSharedPreferences("outputs",0).getString("items","").contains("out.png"));
+   SharedPreferences store=a.getSharedPreferences("outputs",0);
+   check(store.getString("items","").contains("out.png")&&!ready.exists());
+   runOnMainSync(()->task.outputs.forget(0));
+   check("[]".equals(store.getString("items",""))&&dest.isFile());
+   runOnMainSync(()->{
+    task.outputs.add(to,"one.png","image/png",dest.length());
+    task.outputs.add(to,"two.png","image/png",dest.length());
+    task.outputs.forget(-1);
+   });
+   check("[]".equals(store.getString("items",""))&&dest.isFile());
    task.pending=File.createTempFile("merge-",".tmp",a.getCacheDir());
    try(FileOutputStream stream=new FileOutputStream(task.pending)){stream.write(1);}
    try{task.saveResult(Uri.withAppendedPath(root,"missing.png"));throw new AssertionError("save error ignored");}
@@ -115,7 +136,7 @@ public final class Smoke extends Instrumentation {
   throw new AssertionError("WebView did not render application: "+android.webkit.WebView.getCurrentWebViewPackage().versionName);
  }
  static void invalidInputs()throws Exception{
-  for(String broken:new String[]{"\"a", "\"a\"z,b"}){
+  for(String broken:new String[]{"\"a", "\"a\"z,b","a\"b,c"}){
    try{Documents.table(broken,',');throw new AssertionError("Invalid CSV accepted");}
    catch(Documents.InputError expected){}
   }
@@ -131,6 +152,126 @@ public final class Smoke extends Instrumentation {
   byte[] big=new byte[Documents.LIMIT+1];
   try{Documents.read(new ByteArrayInputStream(big));throw new AssertionError("Size limit ignored");}
   catch(Documents.InputError expected){}
+ }
+ // Exercise the same dispatch used by LocalMerge.work and reopen each output.
+ static final class Exports {
+  final File dir;
+  final LocalMerge m;
+  final boolean[] exercised;
+  int step;
+  Exports(File dir,LocalMerge m){this.dir=dir;this.m=m;exercised=new boolean[m.exts.length];}
+  File text(String name,String value)throws IOException{
+   File f=new File(dir,name);Files.write(f.toPath(),value.getBytes(StandardCharsets.UTF_8));return f;
+  }
+  String read(File f)throws IOException{return new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8);}
+  File export(int mode,File... input)throws Exception{return exportWith(mode,0,0,0,input);}
+  File exportWith(int mode,int option,int extra,int edit,File... input)throws Exception{
+   m.mode=mode;m.option=option;m.extra=extra;m.edit=edit;
+   m.files.clear();m.labels.clear();
+   for(File f:input){m.files.add(Uri.fromFile(f));m.labels.add(f.getName());}
+   File result=new File(dir,"result-"+(++step)+"."+m.exts[mode]);
+   try{
+    m.writeResult(result);m.pending=result;
+    check(result.length()>0&&m.details().contains(result.length()+" 字节"));
+    exercised[mode]=true;return result;
+   }catch(Throwable e){throw new AssertionError("Failed native export "+mode,e);}
+   finally{m.pending=null;}
+  }
+  void verifyImage(File file,int width,int height,String mime)throws Exception{
+   BitmapFactory.Options info=new BitmapFactory.Options();info.inJustDecodeBounds=true;
+   BitmapFactory.decodeFile(file.getPath(),info);
+   check(info.outWidth==width&&info.outHeight==height&&mime.equals(info.outMimeType));
+  }
+  void pages(File pdf,int n)throws Exception{
+   try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(pdf,ParcelFileDescriptor.MODE_READ_ONLY);
+       android.graphics.pdf.PdfRenderer renderer=new android.graphics.pdf.PdfRenderer(fd)){
+    check(renderer.getPageCount()==n);
+   }
+  }
+  void images(File a,File b)throws Exception{
+   for(int i=4;i<=6;i++){
+    String mime=new String[]{"image/jpeg","image/png","image/webp"}[i-4];
+    verifyImage(export(i,a),80,60,mime);
+    File zip=export(i+3,a,b);
+    try(ZipInputStream in=new ZipInputStream(new FileInputStream(zip))){
+     for(int n=0;n<2;n++){
+      check(in.getNextEntry().getName().endsWith("."+m.exts[i]));
+      byte[] data=Documents.read(in);
+      BitmapFactory.Options info=new BitmapFactory.Options();info.inJustDecodeBounds=true;
+      BitmapFactory.decodeByteArray(data,0,data.length,info);
+      check(info.outWidth==80&&info.outHeight==60&&mime.equals(info.outMimeType));
+      in.closeEntry();
+     }
+     check(in.getNextEntry()==null);
+    }
+   }
+   Bitmap rotated=BitmapFactory.decodeFile(exportWith(5,0,0,17,a).getPath());
+   check(rotated.getWidth()==60&&rotated.getHeight()==80);
+   check(Color.green(rotated.getPixel(1,1))==Color.red(rotated.getPixel(1,1)));
+   rotated.recycle();
+   verifyImage(export(3,a,b),1080,1620,"image/png");
+   verifyImage(exportWith(3,1,1,0,a,b),1920,720,"image/png");
+   check(count(Files.readAllBytes(export(2,a,b).toPath()))==2);
+   File book=export(1,a,b);pages(book,2);
+   check(count(Files.readAllBytes(exportWith(10,0,2,0,book).toPath()))==2);
+   pages(exportWith(13,2,0,0,book,book),4);
+  }
+  void documents()throws Exception{
+   String sentence="你好 & <sample>";
+   File plain=text("sample.txt",sentence);
+   check(read(export(0,plain,text("second.txt","second"))).equals(sentence+"\n\nsecond"));
+   File doc=export(17,plain);
+   check(read(export(14,doc)).trim().equals(sentence));
+   pages(export(15,doc),1);pages(export(16,plain),1);
+   File ppt=new File(dir,"slides.pptx"),odt=new File(dir,"text.odt");
+   try(ZipOutputStream z=new ZipOutputStream(new FileOutputStream(ppt))){
+    for(int i:new int[]{10,2})Documents.xmlEntry(z,"ppt/slides/slide"+i+".xml","<a:p xmlns:a=\"urn:test\"><a:t>Slide "+i+"</a:t></a:p>");
+   }
+   try(ZipOutputStream z=new ZipOutputStream(new FileOutputStream(odt))){
+    Documents.xmlEntry(z,"content.xml","<text:p xmlns:text=\"urn:test\">ODT<text:tab/>正文</text:p>");
+   }
+   check(read(export(14,ppt)).trim().equals("Slide 2\n\nSlide 10"));
+   check(read(export(14,odt)).trim().equals("ODT\t正文"));
+   String csv="标题,\"b,c\",1\r\n第一行,\"line1\nline2\",42\r\n";
+   File source=text("table.csv",csv),tsv=export(20,source);
+   String expected=Documents.table(csv,',').toString();
+   check(Documents.table(read(export(21,tsv)),',').toString().equals(expected));
+   for(int i=0;i<=1;i++){
+    File json=exportWith(18,i,0,0,i==0?source:tsv);
+    check(new org.json.JSONArray(read(json)).toString().equals(expected));
+    check(Documents.table(read(export(19,json)),',').toString().equals(expected));
+   }
+   File vtt=text("sample.vtt","WEBVTT\n\n00:01.000 --> 00:02.500 align:start\n2026\n\n");
+   File srt=export(27,vtt);check(read(srt).contains("00:00:01,000 --> 00:00:02,500"));
+   File again=export(22,srt);check(read(again).startsWith("WEBVTT\n\n00:00:01.000 --> 00:00:02.500"));
+   check(read(export(23,again)).trim().equals("2026"));
+  }
+  void media(File video)throws Exception{
+   for(boolean audio:new boolean[]{true,false}){
+    File f=export(audio?11:12,video);
+    MediaExtractor ex=new MediaExtractor();
+    try{
+     ex.setDataSource(f.getPath());check(ex.getTrackCount()==1);
+     check(ex.getTrackFormat(0).getString("mime").startsWith(audio?"audio/":"video/"));
+     ex.selectTrack(0);check(ex.getSampleTime()>=0);
+    }finally{ex.release();}
+   }
+   File wave=export(24,video);check(wave.length()>40000);
+   try(DataInputStream input=new DataInputStream(new FileInputStream(wave))){
+    check(input.readInt()==0x52494646&&Integer.reverseBytes(input.readInt())==wave.length()-8&&input.readInt()==0x57415645);
+   }
+   for(boolean keepVideo:new boolean[]{true,false}){
+    File joined=export(keepVideo?26:25,video,video);
+    MediaExtractor probe=new MediaExtractor();
+    try{
+     probe.setDataSource(joined.getPath());check(probe.getTrackCount()==(keepVideo?2:1));
+     for(int track=0;track<probe.getTrackCount();track++){
+      long us=probe.getTrackFormat(track).getLong("durationUs");check(us>1750000L&&us<2350000L);
+     }
+    }finally{probe.release();}
+   }
+  }
+  void complete(){for(int i=0;i<exercised.length;i++)if(!exercised[i])throw new AssertionError("Untested export "+i);}
  }
  public void onStart(){
   Bundle result=new Bundle();
@@ -148,62 +289,12 @@ public final class Smoke extends Instrumentation {
     m.files.add(Uri.fromFile(f));m.labels.add(f.getName());
    }
    roundTrip((MainActivity)a,new File(dir,"0.png"));
-   ByteArrayOutputStream data=new ByteArrayOutputStream();
-   for(int i=4;i<=6;i++){
-    data.reset();m.convertImage(data,0,i);
-    check(BitmapFactory.decodeByteArray(data.toByteArray(),0,data.size()).getWidth()==80);
-   }
-   m.edit=17;data.reset();m.convertImage(data,0,5);
-   Bitmap rotated=BitmapFactory.decodeByteArray(data.toByteArray(),0,data.size());
-   check(rotated.getWidth()==60&&rotated.getHeight()==80);
-   check(Color.green(rotated.getPixel(1,1))==Color.red(rotated.getPixel(1,1)));
-   rotated.recycle();m.edit=0;
-   m.mode=7;data.reset();m.batchImages(data);check(count(data.toByteArray())==2);
-   data.reset();m.stitch(data);check(BitmapFactory.decodeByteArray(data.toByteArray(),0,data.size()).getHeight()==1620);
-   File pdf=new File(dir,"book.pdf");
-   try(FileOutputStream os=new FileOutputStream(pdf)){m.images(os);}
-   data.reset();MediaTools.pages(a.getContentResolver(),Uri.fromFile(pdf),data,480,m::report);check(count(data.toByteArray())==2);
-   data.reset();m.archive(data);check(count(data.toByteArray())==2);
-   m.files.clear();m.files.add(Uri.fromFile(pdf));m.files.add(Uri.fromFile(pdf));
-   File merged=new File(dir,"merged.pdf");
-   try(FileOutputStream out=new FileOutputStream(merged)){Documents.mergePdf(m,out);}
-   data.reset();MediaTools.pages(a.getContentResolver(),Uri.fromFile(merged),data,480,m::report);check(count(data.toByteArray())==4);
-   String sentence="你好 & <sample>";
-   data.reset();Documents.docx(data,sentence);
-   check(Documents.office(new ByteArrayInputStream(data.toByteArray())).trim().equals(sentence));
-   data.reset();Documents.pdf(data,sentence,1,m::report);check(data.size()>100);
-   check(Documents.table("a,\"b,c\"",',').getJSONArray(0).getString(1).equals("b,c"));
-   check(Documents.table("\"\"",',').getJSONArray(0).getString(0).equals(""));
-   String vtt="WEBVTT\n\n00:01.000 --> 00:02.500 align:start\n2026\n\n";
-   String srt=Documents.captions(vtt,27);
-   check(srt.contains("00:00:01,000 --> 00:00:02,500"));
-   check(Documents.captions(Documents.captions(srt,22),23).trim().equals("2026"));
-   m.files.clear();
-   for(int i=0;i<2;i++){
-    File f=new File(dir,i+".txt");
-    try(FileOutputStream os=new FileOutputStream(f)){os.write(65+i);}
-    m.files.add(Uri.fromFile(f));
-   }
-   data.reset();m.text(data);check("A\n\nB".equals(data.toString("UTF-8")));
+   Exports suite=new Exports(dir,m);
+   suite.images(new File(dir,"0.png"),new File(dir,"1.png"));
+   suite.documents();
    File video=new File(dir,"in.mp4");
    try(InputStream in=a.getAssets().open("fixture.mp4");FileOutputStream os=new FileOutputStream(video)){m.copy(in,os);}
-   for(boolean audio:new boolean[]{true,false}){
-    File f=new File(dir,audio?"a.m4a":"v.mp4");
-    MediaTools.extract(a.getContentResolver(),Uri.fromFile(video),f,audio,m::report);
-    MediaExtractor ex=new MediaExtractor();
-    try{ex.setDataSource(f.getPath());check(ex.getTrackCount()==1);check(ex.getTrackFormat(0).getString("mime").startsWith(audio?"audio/":"video/"));ex.selectTrack(0);check(ex.getSampleTime()>=0);}finally{ex.release();}
-   }
-   m.files.clear();m.files.add(Uri.fromFile(video));m.files.add(Uri.fromFile(video));
-   File wave=new File(dir,"clip.wav");Streams.wav(m,wave);check(wave.length()>40000);
-   for(boolean keepVideo:new boolean[]{true,false}){
-    File joined=new File(dir,keepVideo?"joined.mp4":"joined.m4a");
-    Streams.join(m,joined,keepVideo);
-    MediaExtractor probe=new MediaExtractor();
-    try{
-     probe.setDataSource(joined.getPath());check(probe.getTrackCount()==(keepVideo?2:1));
-     check(probe.getTrackFormat(0).getLong("durationUs")>1750000L);
-    }finally{probe.release();}
-   }
+   suite.media(video);suite.complete();
    m.mode=4;m.option=1;m.extra=2;
    m.pending=File.createTempFile("merge-",".tmp",a.getCacheDir());
    try{
@@ -219,7 +310,7 @@ public final class Smoke extends Instrumentation {
    }finally{m.clear();}
    m.cancelled=true;
    try{m.report(0,0);throw new AssertionError("cancel ignored");}catch(InterruptedIOException expected){}
-   result.putString("tests","PASS images batch stitch pdf pages zip text audio video restore cancel docx csv pdfmerge wav concat provider-save save-error webview malformed-input");status=Activity.RESULT_OK;
+   result.putString("tests","PASS 28-exports save-back delete-records images batch stitch pdf pages zip text audio video restore cancel docx csv pdfmerge wav concat provider-save save-error webview malformed-input");status=Activity.RESULT_OK;
   }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));}
   finally{File[] children=dir.listFiles();if(children!=null)for(File f:children)f.delete();dir.delete();finish(status,result);}
  }

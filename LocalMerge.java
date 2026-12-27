@@ -95,7 +95,7 @@ final class LocalMerge {
  }
  void note(String s){Toast.makeText(host,s,Toast.LENGTH_LONG).show();}
  void begin(int m,int opt,int ex,int transform){
-  if(busy){note("当前任务还未结束");return;}
+  if(busy||stage!=Stage.IDLE){note("当前任务还未结束");return;}
   if(m<0||m>=exts.length||ex<0||ex>2||(m==3&&opt>1)||opt<0||opt>2)return;
   if(transform<0||transform>=48)return;
   mode=m;option=opt;extra=ex;edit=transform;files.clear();labels.clear();
@@ -106,7 +106,7 @@ final class LocalMerge {
   stage=Stage.PICKING;
   Intent it=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
    .setType(mode==10||mode==13?"application/pdf":mode==26?"video/*":mode>=14?"*/*":mode>=11?"video/*":mode==0?"text/*":(mode==1||mode>=3)?"image/*":"*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,requiresOrder()||(mode>=7&&mode<=9));
-  try{host.startActivityForResult(it,81);}catch(Exception ex){note("系统文件选择器不可用");}
+  try{host.startActivityForResult(it,81);}catch(Exception ex){note("系统文件选择器不可用");if(files.isEmpty())clear();else order();}
  }
  String label(Uri u){
   try(Cursor c=host.getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
@@ -115,7 +115,9 @@ final class LocalMerge {
   return "file-"+files.size();
  }
  void result(int req,int code,Intent data){
+  if(req!=81&&req!=82)return;
   if(mode<0){note("任务已中断，请重新选择文件");return;}
+  if(req==81&&stage!=Stage.PICKING||req==82&&stage!=Stage.DESTINATION)return;
   if(req==81){
    if(code!=Activity.RESULT_OK&&files.isEmpty()){clear();return;}
    if(code==Activity.RESULT_OK&&data!=null){
@@ -127,12 +129,12 @@ final class LocalMerge {
    }
    if(!files.isEmpty()){if(requiresOrder()||mode>=7&&mode<=9)order();else work(null);}else clear();
   }else if(req==82){
-   if(pending==null&&code==Activity.RESULT_OK)note("临时文件不可用，请重新处理并检查输出位置");
-   if(pending==null||code!=Activity.RESULT_OK||data==null||data.getData()==null){
-    clear();return;
+   if(pending==null||!pending.isFile()||pending.length()==0){
+    clear();note("临时文件不可用，请重新处理并检查输出位置");return;
    }
+   if(code!=Activity.RESULT_OK||data==null||data.getData()==null){review();return;}
    Uri dest=data.getData();
-   if(!"content".equals(dest.getScheme())||files.contains(dest)){note("请选择新的输出文件");saveAs();return;}
+   if(!"content".equals(dest.getScheme())||files.contains(dest)){note("请选择新的输出文件");review();return;}
    work(dest);
   }
  }
@@ -159,6 +161,20 @@ final class LocalMerge {
       .setType(types[mode]).putExtra(Intent.EXTRA_TITLE,(mode>=7?"轻转导出.":mode>=4?"轻转图片.":"轻转合并.")+exts[mode]),82);}
   catch(Exception e){retrySave();}
  }
+ // One dispatch path for user exports and conversion regression tests.
+ void writeResult(File output)throws Exception{
+   report(0,0);
+   if(mode==24)Streams.wav(this,output);
+   else if(mode==25||mode==26)Streams.join(this,output,mode==26);
+   else if(mode>=11&&mode<=12)MediaTools.extract(host.getContentResolver(),files.get(0),output,mode==11,this::report);
+   else try(OutputStream out=new BufferedOutputStream(new FileOutputStream(output))){
+    if(mode>=13)Documents.convert(this,out);
+    else if(mode==10)MediaTools.pages(host.getContentResolver(),files.get(0),out,new int[]{2048,1280,720}[extra],this::report);
+    else if(mode>=7)batchImages(out);
+    else if(mode>=4)convertImage(out,0,mode);else if(mode==0)text(out);else if(mode==1)images(out);else if(mode==3)stitch(out);else archive(out);
+   }
+   if(!output.isFile()||output.length()==0)throw new Documents.InputError("没有生成可保存的内容，请检查源文件。");
+ }
  void work(Uri dest){
   busy=true;cancelled=false;activeItem=0;lastSpaceCheck=0;
   stage=dest==null?Stage.PROCESSING:Stage.SAVING;
@@ -174,16 +190,7 @@ final class LocalMerge {
    try{
     if(dest==null){
      pending=File.createTempFile("merge-",".tmp",host.getCacheDir());
-     report(0,0);
-     if(mode==24)Streams.wav(this,pending);
-     else if(mode==25||mode==26)Streams.join(this,pending,mode==26);
-     else if(mode>=11&&mode<=12)MediaTools.extract(host.getContentResolver(),files.get(0),pending,mode==11,this::report);
-     else try(OutputStream out=new BufferedOutputStream(new FileOutputStream(pending))){
-      if(mode>=13)Documents.convert(this,out);
-      else if(mode==10)MediaTools.pages(host.getContentResolver(),files.get(0),out,new int[]{2048,1280,720}[extra],this::report);
-      else if(mode>=7)batchImages(out);
-      else if(mode>=4)convertImage(out,0,mode);else if(mode==0)text(out);else if(mode==1)images(out);else if(mode==3)stitch(out);else archive(out);
-     }
+     writeResult(pending);
     }else saveResult(dest);
    }catch(Exception|OutOfMemoryError e){error=messageFor(e);}
    final String problem=error;
@@ -240,7 +247,11 @@ final class LocalMerge {
  }
  String details(){
   String text="源文件："+files.size()+" 份\n输出格式："+exts[mode].toUpperCase(Locale.ROOT)
-    +"\n实际大小："+android.text.format.Formatter.formatFileSize(host,pending.length());
+    +"\n实际大小："+android.text.format.Formatter.formatFileSize(host,pending.length())+"（"+pending.length()+" 字节）";
+  if(mode==0)text+="\n文件间隔："+new String[]{"空一行","换行","直接相连"}[option]+"\n文字标记："+new String[]{"UTF-8 纯文本","带 BOM","插入文件名"}[extra];
+  if(mode==1)text+="\n页面："+new String[]{"A4 纵向","A4 横向","按图比例"}[option]+"，共 "+files.size()+" 页\n页边距："+(18*extra)+" pt"+(extra>0?"（短页自动缩小）":"");
+  if(mode==2)text+="\n压缩级别："+new int[]{6,1,9}[option]+"\n目录："+new String[]{"根目录","逐项分目录","统一子目录"}[extra];
+  if(mode==3)text+="\n排列方向："+(option==0?"纵向":"横向")+"\n基准尺寸："+new int[]{1080,720,1440}[extra]+" px";
   if(mode>=3&&mode<=6){
    BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
    BitmapFactory.decodeFile(pending.getPath(),o);
@@ -255,10 +266,15 @@ final class LocalMerge {
    text+=new String[]{"","\n灰度","\n鲜艳","\n负片"}[edit/12];
   }
   if(mode==10)text+="\n页面格式：PNG，长边 "+new int[]{2048,1280,720}[extra]+" px";
-  if(mode==13)text+="\n已将 PDF 页面转成图片，不保留文字搜索和链接。";
+  if(mode==13)text+="\n页面长边："+new int[]{1600,2304,1024}[option]+" px\n已将 PDF 页面转成图片，不保留文字搜索和链接。";
+  if(mode==14||mode==15)text+="\n已提取正文，未保留图片和原版式。";
   if(mode==15||mode==16)text+="\n重排字号："+new int[]{12,16,10}[option]+" pt";
   if(mode==24)text+="\n音频格式：16 位 PCM";
+  if(mode==11||mode==25)text+="\n音频格式：AAC，保留原始编码";
   if(mode==12)text+="\n已移除音频轨道。";
+  if(mode==26)text+="\n按所选顺序拼接，保留原始编码。";
+  if(mode>=18&&mode<=23||mode==27)text+="\n文本编码：UTF-8";
+  if(mode==18)text+="\n数据来源："+(option==1?"TSV":"CSV")+"，二维字符串数组";
   return text;
  }
  void review(){

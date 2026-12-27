@@ -76,7 +76,7 @@ final class Documents {
    if(c=='"'){
     if(q&&i+1<text.length()&&text.charAt(i+1)=='"'){cell.append('"');i++;}
     else if(q){q=false;closed=true;}
-    else if(cell.length()==0)q=true;else cell.append(c);
+    else if(cell.length()==0)q=true;else throw badTable();
    }else if(!q&&(c==sep||c=='\r'||c=='\n')){
     checkCells(++cells);row.put(cell.toString());cell.setLength(0);closed=false;
     if(c!=sep){rows.put(row);row=new JSONArray();if(c=='\r'&&i+1<text.length()&&text.charAt(i+1)=='\n')i++;}
@@ -195,6 +195,7 @@ final class Documents {
    String s=t.mode==14||t.mode==15?office(in):utf(in);
    t.report(0,0);
    switch(t.mode){
+    case 14:break; // office() already extracted the text to be written below.
     case 15:case 16:pdf(out,s,t.option,t::report);return;
     case 17:docx(out,s);return;
     case 18:s=table(s,t.option==1?'\t':',').toString(2);break;
