@@ -17,7 +17,26 @@ final class LocalMerge {
  final ArrayList<Uri> files=new ArrayList<>();
  final ArrayList<String> labels=new ArrayList<>();
  final String[] exts={"txt","pdf","zip","png","jpg","png","webp","zip","zip","zip","zip","m4a","mp4"}, types={"text/plain","application/pdf","application/zip","image/png","image/jpeg","image/png","image/webp","application/zip","application/zip","application/zip","application/zip","audio/mp4","video/mp4"};
- int mode,option,extra;
+ int mode=-1,option,extra;
+ void save(android.os.Bundle state){
+  if(mode<0)return;
+  state.putIntArray("task",new int[]{mode,option,extra});
+  if(files.size()<=100)state.putParcelableArrayList("picked",new ArrayList<>(files));
+  else state.putBoolean("overflow",true);
+  if(pending!=null&&progress==null)state.putString("ready",pending.getName());
+ }
+ void restore(android.os.Bundle state){
+  int[] task=state.getIntArray("task");
+  if(task==null||task.length!=3||state.getBoolean("overflow"))return;
+  mode=task[0];option=task[1];extra=task[2];
+  ArrayList<Uri> picked=state.getParcelableArrayList("picked");
+  if(picked!=null)for(Uri u:picked){files.add(u);labels.add(label(u));}
+  String name=state.getString("ready");
+  if(name!=null&&name.matches("merge-[0-9]+[.]tmp")){
+   File file=new File(host.getCacheDir(),name);
+   if(file.isFile()&&file.length()>0){pending=file;busy=true;}
+  }
+ }
  File pending;
  boolean busy;
  final Outputs outputs;
@@ -35,7 +54,8 @@ final class LocalMerge {
  }
  void note(String s){Toast.makeText(host,s,Toast.LENGTH_LONG).show();}
  void begin(int m,int opt,int ex){
-  if(busy||m<0||m>12||ex<0||ex>2||(m==3&&opt>1)||opt<0||opt>2)return;
+  if(busy){note("当前任务还未结束");return;}
+  if(m<0||m>12||ex<0||ex>2||(m==3&&opt>1)||opt<0||opt>2)return;
   mode=m;option=opt;extra=ex;files.clear();labels.clear();
   pick();
  }
@@ -51,6 +71,7 @@ final class LocalMerge {
   return "file-"+files.size();
  }
  void result(int req,int code,Intent data){
+  if(mode<0){note("任务已中断，请重新选择文件");return;}
   if(req==81){
    if(code!=Activity.RESULT_OK&&files.isEmpty())return;
    if(code==Activity.RESULT_OK&&data!=null){
@@ -62,11 +83,12 @@ final class LocalMerge {
    }
    if(!files.isEmpty()){if(mode>=4)work(null);else order();}
   }else if(req==82){
+   if(pending==null&&code==Activity.RESULT_OK)note("临时文件不可用，请重新处理并检查输出位置");
    if(pending==null||code!=Activity.RESULT_OK||data==null||data.getData()==null){
     clear();return;
    }
    Uri dest=data.getData();
-   if(files.contains(dest)){clear();note("请选择新的输出文件");return;}
+   if(!"content".equals(dest.getScheme())||files.contains(dest)){note("请选择新的输出文件");saveAs();return;}
    work(dest);
   }
  }
@@ -84,7 +106,12 @@ final class LocalMerge {
     .setNegativeButton("取消",null).setNeutralButton("继续添加",(d,i)->pick()).create();
   dlg.show();dlg.getButton(-1).setEnabled(files.size()>=2);
  }
- void clear(){if(pending!=null)pending.delete();pending=null;busy=false;}
+ void clear(){if(pending!=null)pending.delete();pending=null;busy=false;progress=null;}
+ void saveAs(){
+  try{host.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+      .setType(types[mode]).putExtra(Intent.EXTRA_TITLE,(mode>=7?"轻转导出.":mode>=4?"轻转图片.":"轻转合并.")+exts[mode]),82);}
+  catch(Exception e){clear();note("无法打开保存位置");}
+ }
  void work(Uri dest){
   busy=true;cancelled=false;
   ProgressDialog dialog=new ProgressDialog(host);dialog.setTitle("轻转");dialog.setMessage(dest==null?"正在本机处理…":"正在保存…");dialog.setIndeterminate(true);dialog.setCancelable(false);
@@ -111,11 +138,14 @@ final class LocalMerge {
     dialog.dismiss();
     progress=null;
     if(cancelled){clear();note("处理已取消");return;}
+    if(problem!=null&&dest!=null&&pending!=null&&pending.isFile()){
+     new AlertDialog.Builder(host).setMessage("保存失败，请检查原位置是否有不完整的文件。可以另存到其他目录，无需重新转换。")
+      .setNegativeButton("放弃",(d,v)->clear()).setPositiveButton("另存为",(d,v)->saveAs()).setOnCancelListener(d->clear()).show();
+     return;
+    }
     if(problem!=null){clear();new AlertDialog.Builder(host).setMessage(mode>=11&&dest==null?"未找到兼容音视频轨道，或文件不可读取。":problem).setNegativeButton("关闭",null).setPositiveButton("重试",(d,v)->work(null)).show();return;}
     if(dest!=null){outputs.add(dest,label(dest),types[mode],pending.length());clear();note("已保存，可从本地导出记录打开或分享");return;}
-    try{host.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-      .setType(types[mode]).putExtra(Intent.EXTRA_TITLE,(mode>=7?"轻转导出.":mode>=4?"轻转图片.":"轻转合并.")+exts[mode]),82);}
-    catch(Exception e){clear();note("无法打开保存位置");}
+    saveAs();
    });
   }).start();
  }

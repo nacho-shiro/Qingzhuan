@@ -18,6 +18,6 @@ try {
  Write-Output $result
  if($result -notmatch 'tests=PASS'){throw 'Device test failed'}
 } finally {
- & $adb -s $Serial install -r Qingzhuan-0.6.0.apk
+ & $adb -s $Serial install -r Qingzhuan-0.6.1.apk
  CheckResult
 }

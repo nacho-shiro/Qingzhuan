@@ -1,6 +1,6 @@
 # Qingzhuan for Android
 
-[简体中文](README.md) · Android 8+ · Chinese UI · 0.6.0 preview
+[简体中文](README.md) · Android 8+ · Chinese UI · 0.6.1 preview
 
 Offline image conversion (JPEG, PNG, WebP), batch image conversion into ZIP, PDF rendering into PNG pages, image stitching, image-to-PDF, UTF-8 joining and ZIP creation. Extract the first compatible AAC track as M4A or copy H.264/HEVC video into a silent MP4. No general video transcoding. The format lab and simulated queue do not write files.
 

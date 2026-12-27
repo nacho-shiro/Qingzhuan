@@ -1278,7 +1278,7 @@ if(page==='result'){
 const [i,s,f,time,v]=history[record]
 html=head('转换详情')+'<div class="center" style="padding:22px 0"><div style="margin:0 auto 12px;background:#14b788;color:white;border-radius:50%;width:55px;height:55px;display:grid;place-items:center">'+icon(14,30)+'</div><h2>模拟转换完成</h2><small>'+time+' · 未生成真实文件</small></div><div class="panel">'+[['源文件',history[record][6]||bases[i]+'.'+s.toLowerCase()],['输出名称',history[record][5]||name(i,f,v)],...Object.entries(v||{})].map(([k,x])=>'<div class="between setting">'+k+'<b>'+x+'</b></div>').join('')+'</div>'+(s==='合并'?btn('batch','返回批量','primary'):btn('again','调整参数','primary'))+btn('home','返回首页','return')
 }
-if(page==='help')html=head('帮助与隐私')+'<div class="panel" style="padding:20px;line-height:1.8"><h3>轻转 0.6.0 · 预发布</h3>首页与本地工具可处理真实文件。实验室的参数、格式和模拟队列仅用于演示。<br><br><h3>本机处理</h3>应用不申请联网权限。系统文件选择器中的云盘可能自行联网。保存前会使用临时空间，大文件请保持应用在前台。<br><br><h3>记录与授权</h3>设备上保留最近 100 项输出的文件名、位置、大小、时间及读取授权。删除记录会尝试释放授权，文件不受影响。图片默认参数与演示模板仅存本机。分享由你选择的应用完成。临时文件在任务结束后尝试删除，异常退出的缓存将在后续启动时清理超过 24 小时的项目。</div>'
+if(page==='help')html=head('帮助与隐私')+'<div class="panel" style="padding:20px;line-height:1.8"><h3>轻转 0.6.1 · 预发布</h3>首页与本地工具可处理真实文件。实验室的参数、格式和模拟队列仅用于演示。<br><br><h3>本机处理</h3>应用不申请联网权限。系统文件选择器中的云盘可能自行联网。保存前会使用临时空间，大文件请保持应用在前台。<br><br><h3>记录与授权</h3>设备上保留最近 100 项输出的文件名、位置、大小、时间及读取授权。删除记录会尝试释放授权，文件不受影响。图片默认参数与演示模板仅存本机。分享由你选择的应用完成。临时文件在任务结束后尝试删除，异常退出的缓存将在后续启动时清理超过 24 小时的项目。</div>'
 main.innerHTML=html;glass()
 writeLocal('qzHistory',history)
 const dlg=main.querySelector('#deleteDialog')

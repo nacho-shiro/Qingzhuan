@@ -1,6 +1,6 @@
-# 0.6.0 GitHub 发布检查
+# 0.6.1 GitHub 发布检查
 
-**建议标为 Pre-release。** 不以全格式转换或稳定版名义发布。当前应用标识为 app.qingzhuan.preview，最低 API 26，目标 API 36。
+**GitHub Pre-release** · 当前应用标识为 app.qingzhuan.preview，最低 API 26，目标 API 36。仅供体验测试。
 
 ## 验证记录
 
@@ -12,7 +12,7 @@
 ## 发布动作
 
 1. 确认 GitHub 仓库归属、公开范围与维护者联系方式，保留 Apache-2.0 许可证。只上传 Git 跟踪的文件，不上传工作区或 .tools。
-2. 当前预览 APK 只用于内部测试。公开分发前由维护者确定长期应用 ID 和发布证书。保留密钥的离线备份，切勿提交。不同证书不能原位更新同包名应用；切换应用 ID 会独立安装。
+2. 当前 APK 使用预览证书。稳定版由维护者确定长期应用 ID 和发布证书。保留密钥的离线备份，切勿提交。不同证书不能原位更新同包名应用；切换应用 ID 会独立安装。
 3. 执行 ./build.ps1 -Unsigned，在受控环境使用 Android SDK 的 apksigner sign --ks 路径 --out 输出.apk build/unsigned.apk 签名。交互输入凭据。执行 apksigner verify --verbose --print-certs 与 zipalign -c 4 核对签名和对齐。对最终 APK 重新计算 SHA-256。
 4. 在测试机进行首次安装、升级、系统返回、选择文件、取消、错误重试、保存、打开、分享、删记录和卸载回归。为 API 26、30、35、36 及不同 WebView 版本补充覆盖。核实低空间失败无误报和异常残留。
 5. 确认 GitHub CI 通过，建立对应版本标签及预发布草稿。附签名 APK、校验清单、变更记录、已知限制和隐私说明。CI 未签名产物不能直接安装。无需在 GitHub 发布 AAB。

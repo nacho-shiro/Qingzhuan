@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
 from zipfile import ZipFile
 from pathlib import Path
-h=ZipFile('Qingzhuan-0.6.0.apk').read('assets/index.html')
+h=ZipFile('Qingzhuan-0.6.1.apk').read('assets/index.html')
 assert h==Path('assets/index.html').read_bytes()
 with sync_playwright() as p:
  b=p.chromium.launch() if not Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').exists() else p.chromium.launch(channel='msedge')

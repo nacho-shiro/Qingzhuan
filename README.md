@@ -2,7 +2,7 @@
 
 Android 本地文件工具，支持图片转换、PDF 逐页导出、音视频轨道提取和文件合并。无需账号，应用不申请互联网权限。
 
-**0.6.0 预发布** · Android 8.0+ · [English](README.en.md) · [隐私说明](PRIVACY.md) · [版本说明](CHANGELOG.md)
+**0.6.1 预发布** · Android 8.0+ · [English](README.en.md) · [隐私说明](PRIVACY.md) · [版本说明](CHANGELOG.md)
 
 <p align="center">
 <img src="docs/home.png" width="30%" alt="首页">

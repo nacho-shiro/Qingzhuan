@@ -59,7 +59,18 @@ public final class Smoke extends Instrumentation {
     MediaExtractor ex=new MediaExtractor();
     try{ex.setDataSource(f.getPath());check(ex.getTrackCount()==1);check(ex.getTrackFormat(0).getString("mime").startsWith(audio?"audio/":"video/"));ex.selectTrack(0);check(ex.getSampleTime()>=0);}finally{ex.release();}
    }
-   result.putString("tests","PASS images batch stitch pdf pages zip text audio video");status=Activity.RESULT_OK;
+   m.mode=4;m.option=1;m.extra=2;
+   m.pending=File.createTempFile("merge-",".tmp",a.getCacheDir());
+   try{
+    try(FileOutputStream out=new FileOutputStream(m.pending)){out.write(1);}
+    Bundle state=new Bundle();m.save(state);
+    LocalMerge restored=new LocalMerge(a);restored.restore(state);
+    check(restored.busy&&restored.pending.equals(m.pending)&&restored.mode==4&&restored.extra==2&&restored.files.size()==2);
+    restored.clear();check(!m.pending.exists());
+   }finally{m.clear();}
+   m.cancelled=true;
+   try{m.report(0,0);throw new AssertionError("cancel ignored");}catch(InterruptedIOException expected){}
+   result.putString("tests","PASS images batch stitch pdf pages zip text audio video restore cancel");status=Activity.RESULT_OK;
   }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));}
   finally{File[] children=dir.listFiles();if(children!=null)for(File f:children)f.delete();dir.delete();finish(status,result);}
  }

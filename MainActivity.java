@@ -13,6 +13,7 @@ public class MainActivity extends Activity {
   if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,()->onBackPressed());
   merge=new LocalMerge(this);
+  if(b!=null)merge.restore(b);
   view=new WebView(this);
   android.widget.FrameLayout frame=new android.widget.FrameLayout(this);
   frame.setBackgroundColor(0xffeff6f6);
@@ -50,6 +51,10 @@ public class MainActivity extends Activity {
    while((n=in.read(chunk))!=-1)buf.write(chunk,0,n);
    view.loadDataWithBaseURL("https://qingzhuan.invalid/",buf.toString("UTF-8"),"text/html","UTF-8",null);
   }catch(IOException e){throw new IllegalStateException(e);}
+ }
+ protected void onSaveInstanceState(Bundle state){
+  super.onSaveInstanceState(state);
+  merge.save(state);
  }
  public void onBackPressed(){view.evaluateJavascript("window.qzBack && window.qzBack()",r->{if(!"true".equals(r))finish();});}
 }
