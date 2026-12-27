@@ -1,13 +1,23 @@
 # Qingzhuan for Android
 
-[简体中文](README.md) · Android 8+ · Chinese UI · 0.7.0 preview
+[Download the stable APK](https://github.com/nacho-shiro/Qingzhuan/releases/latest) · [简体中文](README.md) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
 
-Offline image conversion (JPEG, PNG, WebP), batch image conversion into ZIP, PDF rendering into PNG pages, image stitching, image-to-PDF, UTF-8 joining and ZIP creation. Extract the first compatible AAC track as M4A or copy H.264/HEVC video into a silent MP4. Additional tools include plain text extraction from DOCX/PPTX/ODT, text to PDF or DOCX, rasterized PDF merging, CSV/TSV/JSON tables, basic SRT and VTT subtitles, PCM WAV decoding and compatible AAC or MP4 stream joining. No general video transcoding or OCR. The format lab and simulated queue do not write files.
+Offline file tools for Android 8.0 and later with a Chinese interface. Use an up-to-date Android System WebView for the full interface. No account or internet permission is required. External file providers and share targets may communicate independently.
 
-Use the system document picker and keep the app in the foreground. Large images may be downsampled. The app keeps up to 100 recent output references on the device. Clearing records leaves files intact. The app requests no internet access. External providers and share targets operate independently.
+The stable app ID is `app.qingzhuan`. The preview stays installed separately. Its files remain in their original folders. Settings, history, templates and document permissions are not migrated.
 
-## Build
+- Static image conversion to JPEG, PNG or WebP with reusable presets, rotation, mirroring and filters. Large images are downsampled. Batch output uses ZIP.
+- Image stitching and PDF creation, rasterized PDF merging and PDF pages to PNG in ZIP. No encrypted PDF support. PDF merging loses selectable text and links.
+- DOCX, PPTX or ODT body text to TXT or reflowed PDF. TXT to basic DOCX or PDF. CSV, TSV, two-dimensional JSON, SRT and VTT tools. The text or extracted body XML limit is 8 MiB. Tables support up to 300,000 fields.
+- AAC extraction to M4A, silent MP4 from H.264 or HEVC, compatible audio decoding to WAV and concatenation of matching AAC or MP4 tracks.
+- UTF-8 text joining, ZIP creation and up to 100 local output records.
 
-On Windows install PowerShell 7, JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Set JAVA_HOME and ANDROID_HOME. Run `./build.ps1` for a locally signed preview or `./build.ps1 -Unsigned` for an aligned unsigned APK. Never distribute a local test signing key. See the Chinese README for UI and device smoke tests.
+Keep the app in the foreground and save to a new file. Confirm completed output before discarding any original. Device codecs and file providers affect compatibility. No OCR, general video transcoding or resumable background queue. The lab only uses examples.
 
-Preview builds are for evaluation. Source is licensed under [Apache-2.0](LICENSE).
+## Build and verify
+
+Windows, PowerShell 7, JDK 17, Android Platform 36 and Build Tools 35.0.0 are required. Set JAVA_HOME and ANDROID_HOME. Run `./build.ps1` for a separate development installation or `./build.ps1 -Unsigned` for an unsigned production package. See [the test guide](RELEASE-CHECKLIST.md).
+
+Compare the downloaded file with SHA256SUMS.txt. The release signing certificate SHA-256 is `01c099a67eb22ce534ce74b68d59404594c9ff2ea1244f1f982d5dbeabc54bb2`.
+
+Licensed under [Apache-2.0](LICENSE).
