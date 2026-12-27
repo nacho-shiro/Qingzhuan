@@ -1,4 +1,4 @@
-package app.qingzhuan.preview;
+package app.qingzhuan;
 
 import android.app.*;
 import android.content.*;

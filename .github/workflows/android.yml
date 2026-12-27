@@ -1,15 +1,21 @@
-name: Android preview
+name: Android acceptance
 on:
   push:
+    branches: [main, 'release/**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
+
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,20 +24,61 @@ jobs:
         shell: pwsh
         run: |
           & "$env:ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-36" "build-tools;35.0.0"
-      - name: Build and verify disposable preview
+      - name: Build unsigned app and isolated QA package
         shell: pwsh
-        run: ./build.ps1
+        run: |
+          ./build.ps1 -Unsigned
+          python -m pip install imageio-ffmpeg
+          if ($LASTEXITCODE) {throw 'FFmpeg installation failed'}
+          $ffmpeg=python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
+          Copy-Item -LiteralPath $ffmpeg .tools/ffmpeg.exe
+          ./tests/device.ps1 -Serial ci -BuildOnly
       - name: Check packaged UI
         shell: pwsh
         run: |
           python -m pip install playwright
           python -m playwright install chromium
-          python tests/ui.py
-      - name: Build unsigned package for offline signing
-        shell: pwsh
-        run: ./build.ps1 -Unsigned
+          python tests/ui.py --apk build/unsigned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-android
           path: build/unsigned.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-only
+          path: build/smoke.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 30, 35, 36]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-only
+      - name: Run native tests on isolated emulator
+        env:
+          API: ${{ matrix.api }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          if [[ -e /dev/kvm ]]; then sudo chown "$USER" /dev/kvm; fi
+          image="system-images;android-${API};google_apis;x86_64"
+          sdkmanager "emulator" "platform-tools" "$image" > "$RUNNER_TEMP/install.log"
+          echo no | avdmanager create avd -n qa -k "$image" --force
+          emulator -avd qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3072 > "$RUNNER_TEMP/avd.log" 2>&1 &
+          emulator_pid=$!
+          trap 'tail -30 "$RUNNER_TEMP/avd.log"; kill "$emulator_pid" || true' EXIT
+          timeout 360 bash -c 'adb wait-for-device; until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb install smoke.apk
+          timeout 180 adb shell am instrument -w app.qingzhuan.qa/app.qingzhuan.Smoke | tee smoke.log
+          grep -q 'tests=PASS' smoke.log

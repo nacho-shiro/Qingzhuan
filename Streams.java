@@ -1,4 +1,4 @@
-package app.qingzhuan.preview;
+package app.qingzhuan;
 
 import android.media.*;
 import android.os.ParcelFileDescriptor;

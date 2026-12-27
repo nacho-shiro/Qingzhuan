@@ -1,4 +1,4 @@
-package app.qingzhuan.preview;
+package app.qingzhuan;
 import android.app.Activity;
 import android.os.*;
 import android.view.*;
@@ -6,7 +6,7 @@ import android.webkit.*;
 import java.io.*;
 public class MainActivity extends Activity {
  private WebView view;
- private LocalMerge merge;
+ LocalMerge merge;
  protected void onActivityResult(int r,int c,android.content.Intent data){super.onActivityResult(r,c,data);merge.result(r,c,data);}
  public void onCreate(Bundle b){
   super.onCreate(b);
@@ -35,6 +35,10 @@ public class MainActivity extends Activity {
   else {getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);frame.setFitsSystemWindows(true);}
   setContentView(frame);
   frame.requestApplyInsets();
+  if(b!=null){
+   LocalMerge.Stage restored=merge.stage;
+   frame.post(()->{if(restored==merge.stage)merge.resumeTask();});
+  }
   WebSettings s=view.getSettings();
   s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
   s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setBlockNetworkLoads(true);

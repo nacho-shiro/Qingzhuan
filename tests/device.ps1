@@ -1,23 +1,29 @@
-param([Parameter(Mandatory)][string]$Serial)
+param([Parameter(Mandatory)][string]$Serial,[switch]$BuildOnly)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
-$adb=if(Test-Path .tools/platform-tools/adb.exe){(Resolve-Path .tools/platform-tools/adb.exe).Path}else{(Get-Command adb).Source}
 function CheckResult { if($LASTEXITCODE -ne 0){throw "Command failed ($LASTEXITCODE)"} }
+$ff=if(Test-Path .tools/ffmpeg.exe){(Resolve-Path .tools/ffmpeg.exe).Path}else{(Get-Command ffmpeg).Source}
 New-Item -ItemType Directory -Force build/testAssets | Out-Null
-ffmpeg -v error -f lavfi -i color=teal:size=160x90:rate=24 -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -c:a aac -y build/testAssets/fixture.mp4
+& $ff -v error -f lavfi -i color=teal:size=160x90:rate=24 -f lavfi -i sine=frequency=440 -t 1 -c:v libx264 -c:a aac -y build/testAssets/fixture.mp4
 CheckResult
-./build.ps1
 ./build.ps1 -Smoke
-& $adb -s $Serial install -r build/smoke.apk
+if($BuildOnly){return}
+$adb=if(Test-Path .tools/platform-tools/adb.exe){(Resolve-Path .tools/platform-tools/adb.exe).Path}else{(Get-Command adb).Source}
+$existing=& $adb -s $Serial shell pm list packages --user 0 app.qingzhuan.qa
+CheckResult
+if($existing -contains 'package:app.qingzhuan.qa'){throw 'QA package exists. Use a clean test device to avoid changing existing app data.'}
+& $adb -s $Serial install --user 0 build/smoke.apk
 CheckResult
 try {
- $job=Start-Job -ScriptBlock {param($path,$id) & $path -s $id shell am instrument -w app.qingzhuan.preview/.Smoke} -ArgumentList $adb,$Serial
- if(!(Wait-Job $job -Timeout 3)){& $adb -s $Serial shell am start -W -n app.qingzhuan.preview/.MainActivity}
- if(!(Wait-Job $job -Timeout 90)){throw 'Test timed out'}
+ $job=Start-Job -ScriptBlock {param($path,$id) & $path -s $id shell am instrument -w app.qingzhuan.qa/app.qingzhuan.Smoke} -ArgumentList $adb,$Serial
+ if(!(Wait-Job $job -Timeout 5)){& $adb -s $Serial shell am start -W -n app.qingzhuan.qa/app.qingzhuan.MainActivity}
+ if(!(Wait-Job $job -Timeout 120)){throw 'Test timed out'}
  $result=Receive-Job $job | Out-String
  Write-Output $result
  if($result -notmatch 'tests=PASS'){throw 'Device test failed'}
 } finally {
- & $adb -s $Serial install -r Qingzhuan-0.7.0.apk
+ if($job){Remove-Job -Job $job -Force}
+ & $adb -s $Serial shell am force-stop --user 0 app.qingzhuan.qa
+ & $adb -s $Serial uninstall --user 0 app.qingzhuan.qa
  CheckResult
 }

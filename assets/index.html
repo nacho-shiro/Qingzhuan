@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>轻转 · 体验版</title><body><div class="viz-dotted-background" style="padding:0">
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>轻转</title><body><div class="viz-dotted-background" style="padding:0">
 <div id="qing" aria-label="轻转手机应用">
 <style>
 #qing{--ink:light-dark(#152137,#eff4ff);--sub:light-dark(#69768b,#a4afc2);--sheet:light-dark(white,#202839);--base:light-dark(#f4f6fb,#111725);--line:light-dark(#ebeff5,#323c50);width:min(100%,394px);margin:auto;background:var(--base);color:var(--ink);font:14px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;border-radius:36px;overflow:hidden;box-shadow:0 12px 36px #10265318,0 0 0 1px #8593af33;container-type:inline-size}
@@ -193,9 +193,27 @@ button{cursor:pointer}
 #qing .setting>small{line-height:1.7}
 #qing button.pick{padding-inline:15px}
 #qing .pair button.pick{padding-inline:12px}
+#compat{padding:20px 0;background:#fff;color:#18363a}
+#compat a{display:block;padding:14px;color:#245d60}
+#qing .tplStrip .tplOpen{width:100%}
+#qing .setting label[for="photoName"]{display:block;margin:14px 0 6px}
+#qing #photoName{background:var(--base);padding:8px 12px}
+#qing #photoErr{color:light-dark(#9a372e,#fec1b6)}
+#qing .setting .danger{padding:0 6px}
+#qing .setting>small+#photoName{margin-top:10px}
+#qing :focus-visible{outline:3px solid var(--tone);outline-offset:2px}
+#qing .localLaunch{margin-bottom:10px}
+@supports not (color:light-dark(white,black)){
+ #qing{--ink:#173439;--base:#f2f7f7;--sub:#486267;--sheet:white;--line:#dce6e6;--strong:#225b5e;--tone:#235a5d;min-height:100vh}
+ #qing .tabs,#qing .tabs button,#qing nav,#qing .hero,#qing .review,#qing .note,#qing button.pick{background:#e2eeee}
+ #qing .hero,#qing .review,#qing .tabs button.sel{background:#28595c;color:white}
+ #qing .tile,#qing nav button.on,#qing .choiceCard[aria-pressed=true]{color:#154a4e}
+ #qing .pair{display:flex}#qing .pair label{flex:1}
+ #qing .pick,#qing .choiceCard{border:1px solid #86a4a6}
+}
 </style>
 <div class="status">9:41<svg width="68" height="14" viewBox="0 0 68 14" fill="currentColor"><path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V1h3v12zM22 4Q30-3 39 4l-2 2Q30 1 24 6zm3 4q5-5 11 0l-2 2q-4-3-7 0zm4 3q2-2 4 0l-2 3z"/><rect x="44" y="1" width="21" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="46" y="3" width="17" height="8" rx="1.5"/><path d="M67 5v4" stroke="currentColor" stroke-width="2"/></svg></div>
-<main aria-live="polite"></main><nav></nav><div style="background:var(--sheet);padding:7px"><div style="width:33%;height:4px;background:var(--ink);border-radius:5px;margin:auto"></div></div>
+<main aria-live="polite"><div id="compat"><h2>轻转</h2><p>加载中。如长时间停留，请更新 Android 系统 WebView。也可以直接使用下列基础功能。</p><a href="qingzhuan://merge?mode=4&amp;option=0&amp;extra=0">图片转 JPG（长边上限 2048 px）</a><a href="qingzhuan://merge?mode=1&amp;option=0&amp;extra=0">图片合成 A4 PDF</a><a href="qingzhuan://merge?mode=2&amp;option=0&amp;extra=0">多文件打包 ZIP</a><a href="qingzhuan://records">本地记录</a></div></main><nav></nav><div style="background:var(--sheet);padding:7px"><div style="width:33%;height:4px;background:var(--ink);border-radius:5px;margin:auto"></div></div>
 <template>
 <svg class="art" viewBox="0 0 180 160">
 <defs>
@@ -221,7 +239,6 @@ const root=document.getElementById('qing'),main=root.querySelector('main'),nav=r
 const style={accent:'#5C9698',r:28}
 function paint(){root.style.setProperty('--brand',style.accent);root.style.setProperty('--round',style.r+'px')}
 paint()
-if(globalThis.Tweak){const t=new Tweak({container:root,onChange:paint});t.addColorPicker(style,'accent',{label:'品牌色'});t.addSlider(style,'r',{label:'卡片圆角',min:8,max:28,unit:'px'})}
 const paths=[
 'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6M9 16h5',
 'M3 5Q3 3 5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19Z M3 17l6-6 4 4 3-3 5 5 M15 8a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
@@ -739,7 +756,65 @@ const nativeSets={
  decode:[[24,'声音 → WAV','使用系统解码器读取首条音轨，导出单声道或立体声 16 位 PCM。保留采样率，文件可能明显增大。']],
  joinMedia:[[25,'AAC 拼接 → M4A','按顺序连接首条 AAC 音轨。采样率、声道与编码配置必须一致。'],[26,'视频拼接 → MP4','视频需为相同尺寸、方向及配置的 H.264 或 HEVC。所有片段均无声或均带相同配置的 AAC 音轨。']]
 }
-let nativeChoices=readLocal('nativeChoices',{})
+let nativeChoices=readLocal('nativeChoices',{})||{}
+const realPages=['photo','photos','pdfPages','soundTrack','muteVideo','local',...Object.keys(nativeSets)]
+let toolParent='home',photoSection='photo',deletePhoto=-1
+const photoSettings=()=>[photoType,photoQuality,photoLimit,turn,mirror,tone]
+const validPhoto=v=>Array.isArray(v)&&v.length===6&&v.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=[2,2,2,3,2,3][i])
+const presets=readLocal('localPhotoStyles',[])
+let photoStyles=Array.isArray(presets)?presets.filter(p=>p&&typeof p.name==='string'&&validPhoto(p.options)):[]
+const builtinPhotos=[
+ {name:'聊天分享',options:[0,0,1,0,0,0]},
+ {name:'保留透明背景',options:[1,0,0,0,0,0]},
+ {name:'黑白资料',options:[0,1,0,0,0,1]},
+ {name:'网页小图',options:[2,2,2,0,0,0]}
+]
+function styleSummary(v){
+ return ['photoType','photoQuality','photoLimit','turn','mirror','tone'].map((k,i)=>i===1&&v[0]===1?'':photoData[k][v[i]][0]).filter(Boolean).join(' · ')
+}
+function photoLibrary(){
+ function row(item,i,custom){
+  return '<div class="setting"><div class="between"><b>'+esc(item.name)+'</b>'+btn((custom?'useStyle:':'sampleStyle:')+i,'套用','tplQuick')+'</div><small>'+styleSummary(item.options)+'</small>'+
+  (custom?(deletePhoto===i?'<div class="between">'+btn('noStyleDelete','取消','low')+btn('deleteStyle:'+i,'确认删除','danger')+'</div>':btn('askStyle:'+i,'删除','danger')):'')+'</div>'
+ }
+ return head('图片参数模板')+'<div class="panel"><div class="setting"><b>当前设置</b><small>'+styleSummary(photoSettings())+'</small><label for="photoName">模板名称</label><input id="photoName" type="text" maxlength="24" placeholder="例如，商品主图"><small id="photoErr" role="alert"></small>'+btn('newStyle','保存当前设置','primary')+'</div></div>'+section('我的模板')+'<div class="panel">'+(photoStyles.map((p,i)=>row(p,i,true)).join('')||'<div class="setting">暂无自存模板<small>单图与批量图片转换共用这里的模板。</small></div>')+'</div>'+section('常用模板')+'<div class="panel">'+builtinPhotos.map((p,i)=>row(p,i,false)).join('')+'</div>'
+}
+function photoActions(action,i){
+ if(action==='styles'){photoSection=page;deletePhoto=-1;page='styles'}
+ else if(page!=='styles')return false
+ else if(action==='back')page=photoSection
+ else if(action==='noStyleDelete')deletePhoto=-1
+ else if(action==='askStyle')deletePhoto=+i
+ else if(action==='deleteStyle'&&deletePhoto===+i){
+  const next=photoStyles.filter((_,j)=>j!==+i)
+  if(!writeLocal('localPhotoStyles',next)){main.querySelector('#photoErr').textContent='无法更新本地模板，请检查存储空间。';return true}
+  photoStyles=next;deletePhoto=-1
+ }else if(action==='newStyle'){
+  const name=main.querySelector('#photoName').value.trim()
+  const err=main.querySelector('#photoErr')
+  if(!name||photoStyles.some(p=>p.name===name)){err.textContent=name?'模板名已存在，请换一个名称。':'请填写模板名称。';return true}
+  const next=[{name,options:photoSettings()},...photoStyles]
+  if(!writeLocal('localPhotoStyles',next)){err.textContent='未能保存，请检查可用空间。';return true}
+  photoStyles=next;deletePhoto=-1
+ }else if(action==='useStyle'||action==='sampleStyle'){
+  const item=(action==='useStyle'?photoStyles:builtinPhotos)[+i]
+  ;[photoType,photoQuality,photoLimit,turn,mirror,tone]=item.options
+  page=photoSection
+ }else return false
+ render();window.scrollTo(0,0);return true
+}
+function realNavigation(a){
+ if(realPages.includes(a)){
+  toolParent=['home','bulk','toolbox'].includes(page)?page:'toolbox'
+ }else if(a==='back'&&realPages.includes(page))page=toolParent
+ else if(a==='back'&&page==='tools')page='toolbox'
+ else if(a==='back'&&page==='history')page='saved'
+ else if(a==='back'&&page==='batch')page='bulk'
+ else return false
+ if(realPages.includes(a))page=a
+ editing=[];changing=false;render();window.scrollTo(0,0);return true
+}
+
 function fileFields(){
  const options=nativeSets[page]
  const selected=options[nativeChoices[page]]||options[0]
@@ -777,7 +852,7 @@ function photoPage(){
  const row=(k,label,n)=>'<div class="setting"><div class="between"><b>'+label+'</b>'+select(k,photoData[k].map(z=>z[0]),photoData[k][n][0],label)+'</div><small>'+photoData[k][n][1]+'</small></div>'
  if(page==='pdfPages')return head('PDF 转图片')+'<div class="panel">'+row('photoLimit','输出长边',photoLimit)+'</div><div class="note">逐页渲染为白底 PNG，按页码打包。请使用本地、无需密码的 PDF。</div><a class="localLaunch" href="qingzhuan://merge?mode=10&amp;option=0&amp;extra='+photoLimit+'">选择 PDF 并转换</a>'
  const multi=page==='photos'
- return head(multi?'批量图片转换':'本地图片转换')+'<div class="panel">'+row('photoType','输出格式',photoType)+(photoType===1?'':row('photoQuality','编码质量',photoQuality))+row('photoLimit','长边上限',photoLimit)+row('turn','旋转',turn)+row('mirror','镜像',mirror)+row('tone','色彩',tone)+'</div><div class="note">'+(multi?'可多选静态图片，按顺序编号打包为 ZIP。一项失败将取消整批输出。':'选择一张系统可读取的静态图片。')+'大图会先降采样，实际尺寸可能低于上限。不会放大原图或复制原始元数据。请为结果选择新文件。</div>'+btn('savePhoto','保存为图片默认参数','return')+'<a class="localLaunch" href="qingzhuan://merge?mode='+((multi?7:4)+photoType)+'&amp;option='+photoQuality+'&amp;extra='+photoLimit+'&amp;edit='+(turn+4*mirror+12*tone)+'">选择图片并转换</a><small>在本机处理。保存后请在所选文件夹查看，演示记录不包含本地操作。</small>'
+ return head(multi?'批量图片转换':'本地图片转换')+'<div class="panel tplStrip">'+btn('styles',presetIcon+'<span>参数模板<small>单图和批量共用 · 已存 '+photoStyles.length+' 个</small></span>'+icon(11,16),'tplOpen')+'</div><div style="height:12px"></div>'+'<div class="panel">'+row('photoType','输出格式',photoType)+(photoType===1?'':row('photoQuality','编码质量',photoQuality))+row('photoLimit','长边上限',photoLimit)+row('turn','旋转',turn)+row('mirror','镜像',mirror)+row('tone','色彩',tone)+'</div><div class="note">'+(multi?'可多选静态图片，按顺序编号打包为 ZIP。一项失败将取消整批输出。':'选择一张系统可读取的静态图片。')+'大图会先降采样，实际尺寸可能低于上限。不会放大原图或复制原始元数据。请为结果选择新文件。</div>'+btn('savePhoto','保存为图片默认参数','return')+'<a class="localLaunch" href="qingzhuan://merge?mode='+((multi?7:4)+photoType)+'&amp;option='+photoQuality+'&amp;extra='+photoLimit+'&amp;edit='+(turn+4*mirror+12*tone)+'">选择图片并转换</a><small>在本机处理。保存后可从「记录」打开或分享。</small>'
 }
 let nativeMode=0,nativeOption=0,nativeExtra=0
 const nativeModes=[['文本拼接','仅支持 UTF-8 文本，按顺序导出一个 TXT。'],['图片转 PDF','每张图片独占一页，等比适配，白底。长边超过 2600 像素时降采样。'],['ZIP 打包','保留原始文件内容，文件名前加序号避免重名。'],['图片拼接','将静态图片等比拼成一张 PNG。长图会自动缩小，以控制内存占用。']]
@@ -793,7 +868,7 @@ const extraOptions=[
 [['1080 px','长图基准宽度或高度，适合手机阅读。'],['720 px','降低像素数，适合分享。'],['1440 px','保留较多细节，超长图仍会自动缩放。']]]
 function nativePage(){
 const row=(k,title,list,n)=>'<div class="setting"><div class="between"><b>'+title+'</b>'+select(k,list.map(z=>z[0]),list[n][0],title)+'</div><small>'+list[n][1]+'</small></div>'
-return head('本地合并')+'<div class="panel">'+row('localMode','合并方式',nativeModes,nativeMode)+row('localOption',['文件间隔','页面尺寸','压缩策略','排列方向'][nativeMode],nativeOptions[nativeMode],nativeOption)+row('localExtra',['文字标记','页边距','文件夹结构','基准尺寸'][nativeMode],extraOptions[nativeMode],nativeExtra)+'</div>'+section('选择与排序')+'<div class="panel"><div class="setting">从系统文件选择器添加至少两份文件，点按文件名可以调整顺序。<small>完成合并后选择保存位置。此操作使用真实文件，不写入演示记录。</small></div></div><a class="localLaunch" href="qingzhuan://merge?mode='+nativeMode+'&amp;option='+nativeOption+'&amp;extra='+nativeExtra+'">选择本地文件</a>'
+return head('本地合并')+'<div class="panel">'+row('localMode','合并方式',nativeModes,nativeMode)+row('localOption',['文件间隔','页面尺寸','压缩策略','排列方向'][nativeMode],nativeOptions[nativeMode],nativeOption)+row('localExtra',['文字标记','页边距','文件夹结构','基准尺寸'][nativeMode],extraOptions[nativeMode],nativeExtra)+'</div>'+section('选择与排序')+'<div class="panel"><div class="setting">从系统文件选择器添加至少两份文件，点按文件名可以调整顺序。<small>完成合并后选择保存位置。此操作使用真实文件，成功保存后可从「记录」打开。</small></div></div><a class="localLaunch" href="qingzhuan://merge?mode='+nativeMode+'&amp;option='+nativeOption+'&amp;extra='+nativeExtra+'">选择本地文件</a>'
 }
 function queue(){
 const arr=selected(),plan=planned(arr),map=new Map(plan.map(x=>[x.j.id,x]))
@@ -1076,7 +1151,7 @@ const all=pendingRecord==='all'
 return '<header>演示记录'+(history.length?btn('removeRecord:all','清空','danger'):'')+'</header>'+rows(history.length)+(pendingRecord===null?'':'<dialog id="deleteDialog"><h3>'+(all?'清空全部 '+history.length+' 条记录？':'删除这条记录？')+'</h3><p>'+(all?'':esc(history[pendingRecord][5]||name(history[pendingRecord][0],history[pendingRecord][2],history[pendingRecord][4]))+'<br>')+'只删除转换记录，不影响文件和参数模板。</p><div class="between">'+btn('keepRecord','取消','low')+btn('confirmRecord',all?'确认清空':'确认删除','danger')+'</div></dialog>')
 }
 function readLocal(key,def){try{return JSON.parse(localStorage.getItem(key))??def}catch{return def}}
-function writeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
+function writeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
 history.splice(0,history.length,...readLocal('qzHistory',history))
 const select=(id,list,x,label)=>btn('choose:'+id,'<span>'+esc(x)+'</span>'+icon(11,15),'pick',label+'，当前 '+x)+'<select hidden aria-label="'+label+'" data-key="'+id+'">'+list.map(y=>'<option '+(y===x?'selected':'')+'>'+esc(y)+'</option>').join('')+'</select>'
 function showChoices(trigger,k){
@@ -1243,7 +1318,7 @@ function formatNote(out){return (idx===2&&has('MP3 WAV M4A FLAC OPUS',out)?'只�
 }
 function edit(){
 normalize()
-return head(editing.length>1?'统一设置 · '+editing.length+' 项':'转换设置')+(editing.length?'<div class="note">'+(editing.length>1?'以首项为样例。保存后将覆盖本组全部设置，返回则放弃更改。':'仅修改当前任务。最终编号及重名处理请在整批预导出中核对。')+btn('saveBatch','保存到队列','low')+'</div>':'')+
+return head(editing.length>1?'模拟设置 · '+editing.length+' 项':'模拟转换设置')+(editing.length?'<div class="note">'+(editing.length>1?'以首项为样例。保存后将覆盖本组全部设置，返回则放弃更改。':'仅修改当前任务。最终编号及重名处理请在整批预导出中核对。')+btn('saveBatch','保存到队列','low')+'</div>':'')+
 '<div class="panel"><div class="row between">'+file(idx,src)+'<span style="flex:1">'+(editing.length?editing[0].base:bases[idx])+'.'+src.toLowerCase()+'<small>'+names[idx]+' · 示例文件</small></span>'+(editing.length?'':btn('change','更换'+icon(11,15),'more'))+'</div><div class="pair"><label>源格式'+select('source',editing.length?[src]:words(sources[idx]),src,'源格式')+'</label>'+icon(8,19)+'<label>目标格式'+select('target',editing.length?common(editing):targetList(),out,'目标格式')+'</label></div></div>'+
 controls()
 }
@@ -1260,7 +1335,7 @@ Object.assign(l.style,box(target))
 if(old&&old!==target&&!reduce.matches)l.animate([box(old),{transform:'scale(1.08,.94)',offset:.55},{...box(target),transform:'scale(1)'}],{duration:410,easing:'cubic-bezier(.22,.86,.25,1.08)'})
 }
 function glass(prev){
-const next=['joinMedia','joinPDF','bulk','photos','local','merge','mergeReview'].includes(page)||page==='batch'||editing.length||['reviewAll','policy','done','add','audit'].includes(page)?2:page==='saved'||page==='history'||page==='result'?3:nativeSets[page]||['pdfPages','soundTrack','muteVideo','toolbox','docs','dataFiles','decode'].includes(page)||page==='tools'||page==='pick'||(page==='edit'&&origin==='tools')?1:0
+const next=realPages.includes(page)||page==='styles'?Math.max(0,['home','toolbox','bulk'].indexOf(toolParent)):['joinMedia','joinPDF','bulk','photos','local','merge','mergeReview'].includes(page)||page==='batch'||editing.length||['reviewAll','policy','done','add','audit'].includes(page)?2:page==='saved'||page==='history'||page==='result'?3:nativeSets[page]||['pdfPages','soundTrack','muteVideo','toolbox','docs','dataFiles','decode'].includes(page)||page==='tools'||page==='pick'||(page==='edit'&&origin==='tools')?1:0
 nav.querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('on',i===next);b.setAttribute('aria-current',i===next?'page':'false')})
 lens(nav,next,navIndex);navIndex=next
 const bar=main.querySelector('.tabs')
@@ -1286,7 +1361,7 @@ if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*2){const gs=Object.keys(grouped);s
 },{passive:true})
 new ResizeObserver(()=>glass()).observe(root)
 function render(){
-nav.innerHTML=['首页','工具','批量','记录'].map((x,i)=>btn(['home','toolbox','bulk','saved'][i],icon([9,7,8,10][i])+x,page===['home','tools','batch','history'][i]?'on':'')).join('')
+nav.innerHTML=['首页','工具','批量','记录'].map((x,i)=>btn(['home','toolbox','bulk','saved'][i],icon([9,7,8,10][i])+x,page===['home','toolbox','bulk','saved'][i]?'on':'')).join('')
 let html=''
 if(['batch','add','policy','reviewAll','audit','done'].includes(page))html=({batch:queue,add:addScreen,policy,reviewAll:reviewBatch,audit,done:completed})[page]()
 if(page==='home')html=`<header><div style="display:flex;align-items:center;gap:9px"><span style="background:var(--brand);color:white;border-radius:11px;padding:6px">${icon(8,22)}</span>轻转</div>${btn('help',icon(15),'','使用帮助')}</header>
@@ -1297,11 +1372,12 @@ if(page==='history')html=records()
 if(['photo','photos','pdfPages'].includes(page))html=photoPage()
 if(['soundTrack','muteVideo'].includes(page))html=trackPage()
 if(nativeSets[page])html=filesPage()
-if(page==='toolbox')html=head('本地工具')+toolRows(realTools)+section('实验室')+btn('tools','查看格式与参数演示 '+icon(11,16),'return')
+if(page==='toolbox')html=head('本地工具')+toolRows(realTools)+section('实验室')+'<div class="panel"><small>仅展示未来功能的交互，不可转换真实文件。</small>'+btn('tools','查看格式与参数演示 '+icon(11,16),'return')+'</div>'
 if(page==='saved')html=head('导出记录')+'<div class="panel"><div class="setting">最近 100 份本地输出<small>可打开、分享或移除记录。删除记录不会删除输出文件。文件移走或授权过期后，请使用系统文件管理器。</small></div></div><a class="localLaunch" href="qingzhuan://records">查看本地导出记录</a>'+btn('history','查看演示记录','return')
-if(page==='bulk')html=head('批量工具')+toolRows([realTools[5],realTools[4],realTools[8],realTools[10],realTools[1]])+btn('batch','查看模拟队列','return')
+if(page==='bulk')html=head('批量工具')+toolRows([realTools[5],realTools[4],realTools[8],realTools[10],realTools[1]])+btn('batch','实验室 · 模拟队列（不生成文件）','return')
 
 if(page==='local')html=nativePage()
+if(page==='styles')html=photoLibrary()
 if(page==='merge'||page==='mergeReview')html=mergeView(page==='mergeReview')
 if(page==='edit')html=edit()
 if(page==='presets')html=templateList()
@@ -1311,7 +1387,7 @@ if(page==='result'){
 const [i,s,f,time,v]=history[record]
 html=head('转换详情')+'<div class="center" style="padding:22px 0"><div style="margin:0 auto 12px;background:#14b788;color:white;border-radius:50%;width:55px;height:55px;display:grid;place-items:center">'+icon(14,30)+'</div><h2>模拟转换完成</h2><small>'+time+' · 未生成真实文件</small></div><div class="panel">'+[['源文件',history[record][6]||bases[i]+'.'+s.toLowerCase()],['输出名称',history[record][5]||name(i,f,v)],...Object.entries(v||{})].map(([k,x])=>'<div class="between setting">'+k+'<b>'+x+'</b></div>').join('')+'</div>'+(s==='合并'?btn('batch','返回批量','primary'):btn('again','调整参数','primary'))+btn('home','返回首页','return')
 }
-if(page==='help')html=head('帮助与隐私')+'<div class="panel" style="padding:20px;line-height:1.8"><h3>轻转 0.7.0 · 预发布</h3>首页与本地工具可处理真实文件。实验室的参数、格式和模拟队列仅用于演示。<br><br><h3>本机处理</h3>应用不申请联网权限。系统文件选择器中的云盘可能自行联网。保存前会使用临时空间，大文件请保持应用在前台。<br><br><h3>记录与授权</h3>设备上保留最近 100 项输出的文件名、位置、大小、时间及读取授权。删除记录会尝试释放授权，文件不受影响。图片默认参数与演示模板仅存本机。分享由你选择的应用完成。临时文件在任务结束后尝试删除，异常退出的缓存将在后续启动时清理超过 24 小时的项目。</div>'
+if(page==='help')html=head('帮助与隐私')+'<div class="panel" style="padding:20px;line-height:1.8"><h3>轻转 1.0.0 · Android</h3>首页与本地工具可处理真实文件。实验室的参数、格式和模拟队列仅用于演示。<br><br><h3>本机处理</h3>应用不申请联网权限。系统文件选择器中的云盘可能自行联网。保存前会使用临时空间，大文件请保持应用在前台。<br><br><h3>记录与授权</h3>设备上保留最近 100 项输出的文件名、位置、大小、时间及读取授权。删除记录会尝试释放授权，文件不受影响。图片模板、上次使用的参数与演示设置仅存本机。分享由你选择的应用完成。临时文件在任务结束后尝试删除，异常退出的缓存将在后续启动时清理超过 24 小时的项目。</div>'
 main.innerHTML=html;glass()
 writeLocal('qzHistory',history)
 const dlg=main.querySelector('#deleteDialog')
@@ -1358,7 +1434,7 @@ control?.focus({preventScroll:true})
 root.addEventListener('click',e=>{
 const b=e.target.closest('button');if(!b?.dataset.do)return
 const [a,x,s]=b.dataset.do.split(':')
-if(a==='back'&&page==='local'){page='batch';render();return}
+if(photoActions(a,x)||realNavigation(a))return
 if(a==='choose'){showChoices(b,x);return}
 if(mergeAction(a,x,s))return
 if(a==='removeRecord'){pendingRecord=x==='all'?x:+x;render();return}
@@ -1366,7 +1442,7 @@ if(a==='keepRecord'||a==='confirmRecord'){
 if(a==='confirmRecord'&&pendingRecord!==null){if(pendingRecord==='all')history.length=0;else history.splice(pendingRecord,1)}
 pendingRecord=null;render();return}
 if(presetAction(a,x))return
-if(a==='savePhoto'){writeLocal('photoPreset',[photoType,photoQuality,photoLimit,turn,mirror,tone]);b.textContent='已保存，下次启动生效';return}
+if(a==='savePhoto'){b.textContent=writeLocal('photoPreset',photoSettings())?'已保存，下次启动生效':'保存失败，请检查本地存储';return}
 if(['toolbox','saved','bulk'].includes(a)){editing=[];changing=false}
 if(batchAction(a,x,s))return
 if(['home','tools','history'].includes(a))editing=[]

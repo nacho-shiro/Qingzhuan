@@ -1,4 +1,4 @@
-package app.qingzhuan.preview;
+package app.qingzhuan;
 
 import android.content.ContentResolver;
 import android.graphics.*;

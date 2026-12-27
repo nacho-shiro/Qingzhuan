@@ -1,4 +1,4 @@
-package app.qingzhuan.preview;
+package app.qingzhuan;
 import android.app.*;
 import android.content.*;
 import android.database.Cursor;
@@ -18,25 +18,56 @@ final class LocalMerge {
  final ArrayList<String> labels=new ArrayList<>();
  final String[] exts={"txt","pdf","zip","png","jpg","png","webp","zip","zip","zip","zip","m4a","mp4","pdf","txt","pdf","pdf","docx","json","csv","tsv","csv","vtt","txt","wav","m4a","mp4","srt"}, types={"text/plain","application/pdf","application/zip","image/png","image/jpeg","image/png","image/webp","application/zip","application/zip","application/zip","application/zip","audio/mp4","video/mp4","application/pdf","text/plain","application/pdf","application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/json","text/csv","text/tab-separated-values","text/csv","text/vtt","text/plain","audio/wav","audio/mp4","video/mp4","application/x-subrip"};
  int mode=-1,option,extra,edit;
+ // Only one activity result can belong to the current task. Keep partial output
+ // distinct from completed temporary files when Android recreates the activity.
+ enum Stage { IDLE, PICKING, ORDER, PROCESSING, REVIEW, DESTINATION, SAVING, RETRY }
+ Stage stage=Stage.IDLE;
+ private int activeItem;
+ private long lastSpaceCheck;
+ private static final long CACHE_RESERVE=16L*1024*1024;
+ private static final class StorageFull extends IOException {}
+
  void save(android.os.Bundle state){
   if(mode<0)return;
+  state.putString("stage",stage.name());
   state.putIntArray("task",new int[]{mode,option,extra});
   state.putInt("edit",edit);
-  if(files.size()<=100)state.putParcelableArrayList("picked",new ArrayList<>(files));
+  long size=0;
+  for(Uri u:files)size+=u.toString().length();
+  if(files.size()<=100&&size<=100000)state.putParcelableArrayList("picked",new ArrayList<>(files));
   else state.putBoolean("overflow",true);
-  if(pending!=null&&progress==null)state.putString("ready",pending.getName());
+  if(pending!=null&&stage!=Stage.PROCESSING){
+   state.putString("ready",pending.getName());
+   state.putLong("bytes",pending.length());
+  }
  }
  void restore(android.os.Bundle state){
   int[] task=state.getIntArray("task");
   if(task==null||task.length!=3||state.getBoolean("overflow"))return;
   mode=task[0];option=task[1];extra=task[2];
+  if(mode<0||mode>=exts.length){mode=-1;return;}
+  stage=Stage.valueOf(state.getString("stage","IDLE"));
   edit=state.getInt("edit");
   ArrayList<Uri> picked=state.getParcelableArrayList("picked");
   if(picked!=null)for(Uri u:picked){files.add(u);labels.add(label(u));}
   String name=state.getString("ready");
   if(name!=null&&name.matches("merge-[0-9]+[.]tmp")){
    File file=new File(host.getCacheDir(),name);
-   if(file.isFile()&&file.length()>0){pending=file;busy=true;}
+   if(file.isFile()&&file.length()>0&&file.length()==state.getLong("bytes",file.length())){pending=file;busy=true;}
+  }
+ }
+ void resumeTask(){
+  if(host.isFinishing()||host.isDestroyed())return;
+  switch(stage){
+   case ORDER: if(!files.isEmpty())order();else clear();break;
+   case REVIEW: case SAVING: case RETRY:
+    if(pending!=null){
+     if(stage==Stage.REVIEW)review();else retrySave();
+    }else{clear();note("临时结果已失效，请重新选择文件。");}
+    break;
+   case PROCESSING:
+    clear();note("处理已中断，请重新选择文件。");break;
+   default:break; // PICKING and DESTINATION await Android's activity result.
   }
  }
  File pending;
@@ -44,6 +75,7 @@ final class LocalMerge {
  final Outputs outputs;
  volatile boolean cancelled;
  ProgressDialog progress;
+ AlertDialog reviewDialog;
  LocalMerge(Activity a){
   host=a;outputs=new Outputs(a);
   File[] old=a.getCacheDir().listFiles((d,n)->n.startsWith("merge-")&&n.endsWith(".tmp"));
@@ -51,8 +83,15 @@ final class LocalMerge {
  }
  void report(int n,int total)throws IOException{
   if(cancelled||host.isDestroyed())throw new InterruptedIOException();
-  if(host.getCacheDir().getUsableSpace()<16777216)throw new IOException();
-  if(total>0)host.runOnUiThread(()->{if(progress!=null&&progress.isShowing())progress.setMessage("正在处理 "+n+" / "+total);});
+  long now=android.os.SystemClock.elapsedRealtime();
+  if(total>0||lastSpaceCheck==0||now-lastSpaceCheck>500){
+   lastSpaceCheck=now;
+   if(host.getCacheDir().getUsableSpace()<CACHE_RESERVE)throw new StorageFull();
+  }
+  if(total>0){
+   if(mode!=10&&total==files.size())activeItem=n;
+   host.runOnUiThread(()->{if(progress!=null&&progress.isShowing())progress.setMessage("正在处理 "+n+" / "+total);});
+  }
  }
  void note(String s){Toast.makeText(host,s,Toast.LENGTH_LONG).show();}
  void begin(int m,int opt,int ex,int transform){
@@ -64,6 +103,7 @@ final class LocalMerge {
  }
  boolean requiresOrder(){return mode<4||mode==13||mode==25||mode==26;}
  void pick(){
+  stage=Stage.PICKING;
   Intent it=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
    .setType(mode==10||mode==13?"application/pdf":mode==26?"video/*":mode>=14?"*/*":mode>=11?"video/*":mode==0?"text/*":(mode==1||mode>=3)?"image/*":"*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,requiresOrder()||(mode>=7&&mode<=9));
   try{host.startActivityForResult(it,81);}catch(Exception ex){note("系统文件选择器不可用");}
@@ -77,7 +117,7 @@ final class LocalMerge {
  void result(int req,int code,Intent data){
   if(mode<0){note("任务已中断，请重新选择文件");return;}
   if(req==81){
-   if(code!=Activity.RESULT_OK&&files.isEmpty())return;
+   if(code!=Activity.RESULT_OK&&files.isEmpty()){clear();return;}
    if(code==Activity.RESULT_OK&&data!=null){
     ClipData d=data.getClipData();
     for(int n=0;n<(d==null?1:d.getItemCount());n++){
@@ -85,7 +125,7 @@ final class LocalMerge {
      if(u!=null&&"content".equals(u.getScheme())&&!files.contains(u)){files.add(u);labels.add(label(u));}
     }
    }
-   if(!files.isEmpty()){if(requiresOrder()||mode>=7&&mode<=9)order();else work(null);}
+   if(!files.isEmpty()){if(requiresOrder()||mode>=7&&mode<=9)order();else work(null);}else clear();
   }else if(req==82){
    if(pending==null&&code==Activity.RESULT_OK)note("临时文件不可用，请重新处理并检查输出位置");
    if(pending==null||code!=Activity.RESULT_OK||data==null||data.getData()==null){
@@ -97,6 +137,7 @@ final class LocalMerge {
   }
  }
  void order(){
+  stage=Stage.ORDER;
   String[] lines=new String[labels.size()];
   for(int i=0;i<lines.length;i++)lines[i]=(i+1)+"   "+labels.get(i);
   boolean batch=mode>=7&&mode<=9;
@@ -105,24 +146,29 @@ final class LocalMerge {
       int j=i+(x==0?-1:1);
       if(x==2){labels.remove(i);files.remove(i);}
       else if(j>=0&&j<files.size()){Collections.swap(files,i,j);Collections.swap(labels,i,j);}
-      if(!files.isEmpty())order();
+      if(!files.isEmpty())order();else clear();
     }).setOnCancelListener(a->order()).show())
     .setPositiveButton(batch?"批量转换":"合并为 "+exts[mode].toUpperCase(Locale.ROOT),(d,i)->work(null))
-    .setNegativeButton("取消",null).setNeutralButton("继续添加",(d,i)->pick()).create();
+    .setNegativeButton("取消",(d,v)->clear()).setOnCancelListener(d->clear()).setNeutralButton("继续添加",(d,i)->pick()).create();
   dlg.show();dlg.getButton(-1).setEnabled(files.size()>=(batch?1:2));
  }
- void clear(){if(pending!=null)pending.delete();pending=null;busy=false;progress=null;}
+ void clear(){if(pending!=null)pending.delete();pending=null;busy=false;progress=null;reviewDialog=null;stage=Stage.IDLE;mode=-1;files.clear();labels.clear();}
  void saveAs(){
+  stage=Stage.DESTINATION;
   try{host.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
       .setType(types[mode]).putExtra(Intent.EXTRA_TITLE,(mode>=7?"轻转导出.":mode>=4?"轻转图片.":"轻转合并.")+exts[mode]),82);}
-  catch(Exception e){clear();note("无法打开保存位置");}
+  catch(Exception e){retrySave();}
  }
  void work(Uri dest){
-  busy=true;cancelled=false;
+  busy=true;cancelled=false;activeItem=0;lastSpaceCheck=0;
+  stage=dest==null?Stage.PROCESSING:Stage.SAVING;
   ProgressDialog dialog=new ProgressDialog(host);dialog.setTitle("轻转");dialog.setMessage(dest==null?"正在本机处理…":"正在保存…");dialog.setIndeterminate(true);dialog.setCancelable(false);
   progress=dialog;
-  if(dest==null)dialog.setButton(DialogInterface.BUTTON_NEGATIVE,"取消处理",(d,i)->cancelled=true);
+  if(dest==null)dialog.setButton(DialogInterface.BUTTON_NEGATIVE,"取消处理",(d,i)->{});
   dialog.show();
+  if(dest==null)dialog.getButton(DialogInterface.BUTTON_NEGATIVE).setOnClickListener(v->{
+   cancelled=true;v.setEnabled(false);dialog.setMessage("正在取消…");
+  });
   new Thread(()->{
    String error=null;
    try{
@@ -138,41 +184,97 @@ final class LocalMerge {
       else if(mode>=7)batchImages(out);
       else if(mode>=4)convertImage(out,0,mode);else if(mode==0)text(out);else if(mode==1)images(out);else if(mode==3)stitch(out);else archive(out);
      }
-    }else try(InputStream in=new FileInputStream(pending);OutputStream out=host.getContentResolver().openOutputStream(dest,"wt")){copy(in,out);}
-   }catch(Exception|OutOfMemoryError e){error=dest==null?"处理失败，请检查格式、文件大小和可用空间。"+(mode==0?"文本需为 UTF-8。":""):"写入失败，请检查目标位置和剩余空间。";}
+    }else saveResult(dest);
+   }catch(Exception|OutOfMemoryError e){error=messageFor(e);}
    final String problem=error;
    host.runOnUiThread(()->{
-    if(host.isDestroyed()){clear();return;}
+    if(host.isDestroyed()||host.isFinishing()){
+     if(dest==null)clear();
+     return;
+    }
     dialog.dismiss();
     progress=null;
     if(cancelled){clear();note("处理已取消");return;}
-    if(problem!=null&&dest!=null&&pending!=null&&pending.isFile()){
-     new AlertDialog.Builder(host).setMessage("保存失败，请检查原位置是否有不完整的文件。可以另存到其他目录，无需重新转换。")
-      .setNegativeButton("放弃",(d,v)->clear()).setPositiveButton("另存为",(d,v)->saveAs()).setOnCancelListener(d->clear()).show();
+    if(problem!=null&&dest!=null&&pending!=null&&pending.isFile()){retrySave();return;}
+    if(problem!=null){
+     if(pending!=null)pending.delete();
+     pending=null;stage=Stage.IDLE;
+     new AlertDialog.Builder(host).setTitle("未能完成转换").setMessage(problem)
+      .setNegativeButton("关闭",(d,v)->clear()).setOnCancelListener(d->clear())
+      .setPositiveButton("重试",(d,v)->work(null)).show();
      return;
     }
-    if(problem!=null){clear();new AlertDialog.Builder(host).setMessage((mode==11||mode==12||mode>=24&&mode<=26)&&dest==null?"无法处理所选轨道。请检查编码、尺寸和采样率是否兼容。":problem).setNegativeButton("关闭",null).setPositiveButton("重试",(d,v)->work(null)).show();return;}
     if(dest!=null){outputs.add(dest,label(dest),types[mode],pending.length());clear();note("已保存，可从本地导出记录打开或分享");return;}
     if(pending==null||pending.length()==0){clear();note("没有生成可保存的内容");return;}
-    String details="源文件："+files.size()+" 份\n输出格式："+exts[mode].toUpperCase(Locale.ROOT)
-     +"\n实际大小："+android.text.format.Formatter.formatFileSize(host,pending.length());
-    if(mode>=4&&mode<=6){
-     BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
-     BitmapFactory.decodeFile(pending.getPath(),o);
-     details+="\n输出尺寸："+o.outWidth+" × "+o.outHeight+" px";
-    }
-    new AlertDialog.Builder(host).setTitle("核对导出详情").setMessage(details+"\n\n请选择新的保存位置。取消会清除临时结果。")
-      .setPositiveButton("选择保存位置",(d,v)->saveAs()).setNegativeButton("取消",(d,v)->clear())
-      .setOnCancelListener(d->clear()).show();
+    review();
    });
   }).start();
+ }
+ private String messageFor(Throwable e){
+  String item=activeItem>0&&activeItem<=labels.size()?"第 "+activeItem+" 项 "+labels.get(activeItem-1)+"\n":"";
+  if(e instanceof StorageFull)return "本机可用空间不足。请为临时文件和最终输出预留空间。";
+  if(e instanceof OutOfMemoryError)return item+"可用内存不足，请减少文件数、降低分辨率或分批处理。";
+  if(e instanceof SecurityException)return item+"文件访问授权已失效，请重新选择可读取的文件。";
+  if(e instanceof CharacterCodingException)return item+"文本编码无法识别，请使用 UTF-8 文本。";
+  if(e instanceof FileNotFoundException)return item+"无法读取文件，请检查文件是否已移动或云端文件是否已下载。";
+  if(e instanceof Documents.InputError)return item+e.getMessage();
+  if(mode==11||mode==12||mode>=24&&mode<=26)return item+"无法处理所选轨道，请检查编码、尺寸和采样率是否兼容。";
+  if(mode==10||mode==13)return item+"请使用可读取、无需密码的本地 PDF。";
+  if(mode>=14)return item+"请检查转换方向、源文件格式和编码。文本或正文 XML 合计最多 8 MiB。";
+  return item+"处理失败，请检查格式、文件大小和可用空间。";
+ }
+ void saveResult(Uri dest)throws IOException{
+  if(pending==null||!pending.isFile()||pending.length()==0)throw new IOException("Output missing");
+  long expected=pending.length();
+  try(InputStream in=new FileInputStream(pending);OutputStream out=host.getContentResolver().openOutputStream(dest,"wt")){
+   if(out==null)throw new IOException("Stream unavailable");
+   long written=copy(in,out);
+   out.flush();
+   if(written!=expected)throw new IOException("Output changed");
+  }
+ }
+ void retrySave(){
+  stage=Stage.RETRY;
+  new AlertDialog.Builder(host).setMessage("保存未完成，请检查原位置是否有不完整的文件。可以另存到其他目录，无需重新转换。")
+   .setNegativeButton("放弃",(d,v)->clear()).setPositiveButton("另存为",(d,v)->saveAs()).setOnCancelListener(d->clear()).show();
+ }
+ String details(){
+  String text="源文件："+files.size()+" 份\n输出格式："+exts[mode].toUpperCase(Locale.ROOT)
+    +"\n实际大小："+android.text.format.Formatter.formatFileSize(host,pending.length());
+  if(mode>=3&&mode<=6){
+   BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
+   BitmapFactory.decodeFile(pending.getPath(),o);
+   if(o.outWidth>0)text+="\n输出尺寸："+o.outWidth+" × "+o.outHeight+" px";
+  }
+  if(mode>=4&&mode<=9){
+   text+="\n图像格式："+exts[mode>=7?mode-3:mode].toUpperCase(Locale.ROOT);
+   if(mode!=5&&mode!=8)text+="\n编码质量："+new int[]{85,95,65}[option]+"%";
+   text+="\n长边上限："+new int[]{2048,1280,720}[extra]+" px";
+   if(edit%4!=0)text+="\n顺时针旋转："+(edit%4)*90+"°";
+   text+=new String[]{"","\n水平镜像","\n垂直镜像"}[edit/4%3];
+   text+=new String[]{"","\n灰度","\n鲜艳","\n负片"}[edit/12];
+  }
+  if(mode==10)text+="\n页面格式：PNG，长边 "+new int[]{2048,1280,720}[extra]+" px";
+  if(mode==13)text+="\n已将 PDF 页面转成图片，不保留文字搜索和链接。";
+  if(mode==15||mode==16)text+="\n重排字号："+new int[]{12,16,10}[option]+" pt";
+  if(mode==24)text+="\n音频格式：16 位 PCM";
+  if(mode==12)text+="\n已移除音频轨道。";
+  return text;
+ }
+ void review(){
+  stage=Stage.REVIEW;
+  reviewDialog=new AlertDialog.Builder(host).setTitle("核对导出详情").setMessage(details()+"\n\n请选择新的保存位置。取消会清除临时结果。")
+   .setPositiveButton("选择保存位置",(d,v)->saveAs()).setNegativeButton("取消",(d,v)->clear())
+   .setOnCancelListener(d->clear()).show();
  }
  InputStream open(Uri uri)throws IOException{
   InputStream in=host.getContentResolver().openInputStream(uri);
   if(in==null)throw new IOException();return in;
  }
- void copy(InputStream in,OutputStream out)throws IOException{
-  byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){if(cancelled)throw new InterruptedIOException();out.write(b,0,n);}
+ long copy(InputStream in,OutputStream out)throws IOException{
+  long written=0;
+  byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1){if(cancelled)throw new InterruptedIOException();out.write(b,0,n);written+=n;if(stage!=Stage.SAVING&&written%(1024*1024)<n)report(0,0);}
+  return written;
  }
  void text(OutputStream out)throws IOException{
   Writer w=new OutputStreamWriter(out,StandardCharsets.UTF_8);
@@ -183,7 +285,7 @@ final class LocalMerge {
    if(extra==2)w.write(labels.get(i)+System.lineSeparator());
    try(Reader r=new InputStreamReader(open(files.get(i)),StandardCharsets.UTF_8.newDecoder())){
     int first=r.read();if(first!=-1&&first!=0xfeff)w.write(first);
-    int n;while((n=r.read(b))!=-1)w.write(b,0,n);
+    int n;while((n=r.read(b))!=-1){report(0,0);w.write(b,0,n);}
    }
   }
   w.flush();
@@ -193,7 +295,7 @@ final class LocalMerge {
    z.setLevel(new int[]{6,1,9}[option]);
    int i=0;
    for(Uri u:files){
-    report(0,0);
+    report(i+1,files.size());
     String label=labels.get(i);
     String folder=extra==1?String.format(Locale.ROOT,"%03d/",i+1):extra==2?"files/":"";
     z.putNextEntry(new ZipEntry(folder+String.format(Locale.ROOT,"%03d_%s",i+1,label)));i++;
@@ -201,17 +303,39 @@ final class LocalMerge {
    }
   }
  }
- Bitmap part(Uri u)throws IOException{
+ Bitmap part(Uri u)throws IOException{return decode(u,2048);}
+ Bitmap decode(Uri u,int cap)throws IOException{
   BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
   try(InputStream in=open(u)){BitmapFactory.decodeStream(in,null,o);}
   int sample=1;
-  while(Math.max(o.outWidth,o.outHeight)/sample>2048)sample*=2;
+  while(Math.max(o.outWidth,o.outHeight)/sample>cap)sample*=2;
   o.inSampleSize=sample;o.inJustDecodeBounds=false;
   if(android.os.Build.VERSION.SDK_INT>=28){
    final int n=sample;
-   return ImageDecoder.decodeBitmap(ImageDecoder.createSource(host.getContentResolver(),u),(d,info,s)->{d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);d.setTargetSampleSize(n);});
+   return ImageDecoder.decodeBitmap(ImageDecoder.createSource(host.getContentResolver(),u),(d,info,s)->{d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);d.setTargetSampleSize(Math.max(n,(Math.max(info.getSize().getWidth(),info.getSize().getHeight())+cap-1)/cap));});
   }
-  try(InputStream in=open(u)){Bitmap b=BitmapFactory.decodeStream(in,null,o);if(b==null)throw new IOException();return b;}
+  Bitmap raw;
+  try(InputStream in=open(u)){raw=BitmapFactory.decodeStream(in,null,o);}
+  if(raw==null)throw new IOException();
+  int orientation=1;
+  try(InputStream in=open(u)){
+   android.media.ExifInterface exif=new android.media.ExifInterface(in);
+   orientation=exif.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,1);
+  }catch(IOException ignored){}
+  Matrix matrix=new Matrix();
+  switch(orientation){
+   case 2:matrix.setScale(-1,1);break;
+   case 3:matrix.setRotate(180);break;
+   case 4:matrix.setScale(1,-1);break;
+   case 5:matrix.setRotate(90);matrix.postScale(-1,1);break;
+   case 6:matrix.setRotate(90);break;
+   case 7:matrix.setRotate(90);matrix.postScale(1,-1);break;
+   case 8:matrix.setRotate(-90);break;
+   default:return raw;
+  }
+  Bitmap upright=Bitmap.createBitmap(raw,0,0,raw.getWidth(),raw.getHeight(),matrix,true);
+  if(raw!=upright)raw.recycle();
+  return upright;
  }
  void batchImages(OutputStream out)throws IOException{
   try(ZipOutputStream zip=new ZipOutputStream(out)){
@@ -257,6 +381,7 @@ final class LocalMerge {
 
   double ratio=0;
   for(int i=0;i<files.size();i++){
+   report(i+1,files.size());
    Bitmap b=part(files.get(i));
    int small=vertical?b.getWidth():b.getHeight(),large=vertical?b.getHeight():b.getWidth();
    ratio+=(double)large/small;b.recycle();
@@ -267,8 +392,9 @@ final class LocalMerge {
   Bitmap result=Bitmap.createBitmap(vertical?cross:length,vertical?length:cross,Bitmap.Config.ARGB_8888);
   try{
    Canvas c=new Canvas(result);Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);int pos=0;
+   int index=0;
    for(Uri u:files){
-    report(0,0);
+    report(++index,files.size());
     Bitmap b=part(u);
     int span=Math.max(1,Math.round(cross*(vertical?(float)b.getHeight()/b.getWidth():(float)b.getWidth()/b.getHeight())));
     if(pos+span>length)throw new IOException();
@@ -284,17 +410,8 @@ final class LocalMerge {
   PdfDocument pdf=new PdfDocument();try{
    int i=0;
    for(Uri u:files){
-    report(0,0);
-    BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
-    try(InputStream in=open(u)){BitmapFactory.decodeStream(in,null,o);}
-    o.inJustDecodeBounds=false;o.inSampleSize=1;
-    while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>2600)o.inSampleSize*=2;
-    Bitmap b;
-    if(android.os.Build.VERSION.SDK_INT>=28){
-     int sample=o.inSampleSize;
-     b=ImageDecoder.decodeBitmap(ImageDecoder.createSource(host.getContentResolver(),u),(d,info,s)->{d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);d.setTargetSampleSize(sample);});
-    }else try(InputStream in=open(u)){b=BitmapFactory.decodeStream(in,null,o);}
-    if(b==null)throw new IOException();
+    report(i+1,files.size());
+    Bitmap b=decode(u,2600);
     int w=option==1?842:595,h=option==1?595:842;
     if(option==2){w=595;h=Math.max(1,Math.round(595f*b.getHeight()/b.getWidth()));}
     PdfDocument.Page page=pdf.startPage(new PdfDocument.PageInfo.Builder(w,h,++i).create());

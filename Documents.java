@@ -1,4 +1,4 @@
-package app.qingzhuan.preview;
+package app.qingzhuan;
 
 import android.graphics.*;
 import android.graphics.pdf.*;
@@ -13,11 +13,19 @@ import org.xmlpull.v1.XmlPullParser;
 
 final class Documents {
  static final int LIMIT=8*1024*1024;
+ static final class InputError extends IOException {
+  InputError(String reason){super(reason);}
+ }
+ private static InputError tooLarge(){return new InputError("文本或解压后的正文 XML 超过 8 MiB，请分段处理。");}
+ private static InputError badTable(){return new InputError("表格引号不完整，或 JSON 不是二维数组。请检查源数据格式。");}
+ private static void checkCells(int count)throws InputError{
+  if(count>300000)throw new InputError("表格超过 30 万个字段，请按行拆分后再转换。");
+ }
  static byte[] read(InputStream in)throws IOException{
   ByteArrayOutputStream b=new ByteArrayOutputStream();
   byte[] bytes=new byte[32768];int n;
   while((n=in.read(bytes))!=-1){
-   if(b.size()+n>LIMIT)throw new IOException("File too large");
+   if(b.size()+n>LIMIT)throw tooLarge();
    b.write(bytes,0,n);
   }
   return b.toByteArray();
@@ -35,7 +43,7 @@ final class Documents {
     boolean odt=name.equals("content.xml");
     if(!odt&&!name.equals("word/document.xml")&&!name.matches("ppt/slides/slide[0-9]+\\.xml"))continue;
     int page=name.startsWith("ppt/")?Integer.parseInt(name.replaceAll("\\D","")):0;
-    byte[] xml=read(z);total+=xml.length;if(total>LIMIT)throw new IOException();
+    byte[] xml=read(z);total+=xml.length;if(total>LIMIT)throw tooLarge();
     XmlPullParser p=Xml.newPullParser();
     p.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false);
     p.setInput(new ByteArrayInputStream(xml),null);
@@ -56,34 +64,40 @@ final class Documents {
    }
   }
   String result=TextUtils.join("\n",blocks.values());
-  if(result.trim().isEmpty())throw new IOException();
+  if(result.trim().isEmpty())throw new InputError("未读到正文。请使用含可选中文字且没有密码的 DOCX、PPTX 或 ODT 文件。");
   return result;
  }
  static JSONArray table(String text,char sep)throws Exception{
   JSONArray rows=new JSONArray(),row=new JSONArray();StringBuilder cell=new StringBuilder();
-  boolean q=false;
+  boolean q=false,closed=false;int cells=0;
   for(int i=0;i<text.length();i++){
    char c=text.charAt(i);
+   if(closed&&c!=sep&&c!='\r'&&c!='\n')throw badTable();
    if(c=='"'){
     if(q&&i+1<text.length()&&text.charAt(i+1)=='"'){cell.append('"');i++;}
-    else if(q||cell.length()==0)q=!q;else cell.append(c);
+    else if(q){q=false;closed=true;}
+    else if(cell.length()==0)q=true;else cell.append(c);
    }else if(!q&&(c==sep||c=='\r'||c=='\n')){
-    row.put(cell.toString());cell.setLength(0);
+    checkCells(++cells);row.put(cell.toString());cell.setLength(0);closed=false;
     if(c!=sep){rows.put(row);row=new JSONArray();if(c=='\r'&&i+1<text.length()&&text.charAt(i+1)=='\n')i++;}
    }else cell.append(c);
   }
-  if(q)throw new IOException();
-  if(cell.length()>0||row.length()>0||text.endsWith("\""))rows.put(row.put(cell.toString()));
+  if(q)throw badTable();
+  if(cell.length()>0||row.length()>0||closed){checkCells(++cells);rows.put(row.put(cell.toString()));}
   if(rows.length()==0)throw new IOException();
   return rows;
  }
  static String csv(JSONArray rows,char sep)throws Exception{
-  StringBuilder b=new StringBuilder();
+  StringBuilder b=new StringBuilder();int cells=0;
+  if(rows.length()==0)throw badTable();
   for(int i=0;i<rows.length();i++){
-   JSONArray row=rows.getJSONArray(i);
+   JSONArray row=rows.optJSONArray(i);
+   if(row==null||row.length()==0)throw badTable();
+   cells+=row.length();checkCells(cells);
    for(int j=0;j<row.length();j++){
+    if(row.get(j) instanceof JSONObject||row.get(j) instanceof JSONArray)throw badTable();
     if(j>0)b.append(sep);
-    b.append('"').append(row.getString(j).replace("\"","\"\"")).append('"');
+    b.append('"').append((row.isNull(j)?"":row.getString(j)).replace("\"","\"\"")).append('"');
    }
    b.append("\r\n");
   }
@@ -140,17 +154,27 @@ final class Documents {
    if(index==0)throw new IOException();target.writeTo(out);
   }finally{target.close();}
  }
+ static long timestamp(String clock,String ms)throws InputError{
+  String[] parts=clock.split(":");
+  int len=parts.length;
+  int min=Integer.parseInt(parts[len-2]),sec=Integer.parseInt(parts[len-1]);
+  if(min>=60||sec>=60||len==3&&parts[0].length()>8)throw new InputError("字幕时间码超出有效范围。");
+  return ((len==3?Long.parseLong(parts[0]):0)*3600+min*60+sec)*1000+Integer.parseInt(ms);
+ }
  static String captions(String text,int mode)throws IOException{
   StringBuilder result=new StringBuilder(mode==22?"WEBVTT\n\n":"");
   java.util.regex.Pattern time=java.util.regex.Pattern.compile("^((?:\\d{2,}:)?\\d{2}:\\d{2})[.,](\\d{3})\\s+-->\\s+((?:\\d{2,}:)?\\d{2}:\\d{2})[.,](\\d{3})(?:\\s+.*)?$");
   int index=0;
   for(String block:text.replace("\r\n","\n").replace('\r','\n').split("\n[ \t]*\n+")){
+   if(block.trim().isEmpty())continue;
    String[] lines=block.trim().split("\n");
    if(lines[0].matches("(WEBVTT|STYLE|NOTE|REGION)(\\s.*)?"))continue;
    int pos=lines[0].contains("-->")?0:1;
-   if(pos+1>=lines.length)throw new IOException("Incomplete cue");
+   if(pos+1>=lines.length)throw new InputError("发现不含正文的字幕条，请检查时间码和分段。");
    java.util.regex.Matcher m=time.matcher(lines[pos].trim());
-   if(!m.matches())throw new IOException("Invalid timestamp");
+   if(!m.matches())throw new InputError("无法识别第 "+(index+1)+" 条字幕的时间码。");
+   long start=timestamp(m.group(1),m.group(2)),end=timestamp(m.group(3),m.group(4));
+   if(end<=start)throw new InputError("第 "+(index+1)+" 条字幕的结束时间必须晚于开始时间。");
    index++;
    if(mode==27)result.append(index).append('\n');
    if(mode!=23){
@@ -162,23 +186,32 @@ final class Documents {
    for(int j=pos+1;j<lines.length;j++)result.append(lines[j]).append('\n');
    if(mode!=23)result.append('\n');
   }
-  if(index==0)throw new IOException("Missing captions");
+  if(index==0)throw new InputError("没有发现有效的字幕条。");
   return result.toString();
  }
  static void convert(LocalMerge t,OutputStream out)throws Exception{
   if(t.mode==13){mergePdf(t,out);return;}
   try(InputStream in=t.open(t.files.get(0))){
    String s=t.mode==14||t.mode==15?office(in):utf(in);
+   t.report(0,0);
    switch(t.mode){
     case 15:case 16:pdf(out,s,t.option,t::report);return;
     case 17:docx(out,s);return;
     case 18:s=table(s,t.option==1?'\t':',').toString(2);break;
-    case 19:s=csv(new JSONArray(s),',');break;
+    case 19:
+     try{
+      JSONTokener parser=new JSONTokener(s);
+      Object value=parser.nextValue();
+      if(!(value instanceof JSONArray)||parser.nextClean()!=0)throw badTable();
+      s=csv((JSONArray)value,',');
+     }catch(JSONException e){throw badTable();}
+     break;
     case 20:s=csv(table(s,','),'\t');break;
     case 21:s=csv(table(s,'\t'),',');break;
     case 22:case 23:case 27:s=captions(s,t.mode);break;
     default:throw new IOException("Unknown conversion");
    }
+   t.report(0,0);
    out.write(s.getBytes("UTF-8"));
   }
  }
