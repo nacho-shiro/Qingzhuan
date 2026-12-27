@@ -37,7 +37,7 @@ if ($WindowsPasswordFile) {
 }
 try {
  if ($pw) { $env:QINGZHUAN_LOCAL_PASS=ConvertFrom-SecureString $pw -AsPlainText }
- java -jar "$bt/lib/apksigner.jar" sign --v4-signing-enabled false --ks $key --ks-key-alias $Alias @opts --out $apk build/unsigned.apk
+ java -jar "$bt/lib/apksigner.jar" sign --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --ks $key --ks-key-alias $Alias @opts --out $apk build/unsigned.apk
  Confirm-Command
 } finally {
  if ($pw){Remove-Item Env:QINGZHUAN_LOCAL_PASS -ErrorAction SilentlyContinue; $pw.Dispose()}

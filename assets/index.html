@@ -209,6 +209,12 @@ button{cursor:pointer}
  #qing .hero,#qing .review,#qing .tabs button.sel{background:#28595c;color:white}
  #qing .tile,#qing nav button.on,#qing .choiceCard[aria-pressed=true]{color:#154a4e}
  #qing .pair{display:flex}#qing .pair label{flex:1}
+ #qing nav{display:flex;justify-content:space-around}#qing nav button{width:24%}
+ #qing .row .tile,#qing .row .file{margin-right:10px}
+ #qing .tabs{display:flex;flex-wrap:wrap}#qing .tabs button{width:33.333%}
+ #qing .tplQuick,#qing .low,#qing .more,#qing .subsection{color:#174c51}
+ #qing input,#qing select{color:#173439;background:white}
+ #qing .lens{background:#d7eceb}
  #qing .pick,#qing .choiceCard{border:1px solid #86a4a6}
 }
 </style>
@@ -266,7 +272,8 @@ const sources=[
 const targets=['PDF DOCX ODT RTF TXT HTML MD','JPG PNG WEBP AVIF TIFF BMP PDF ICO ICNS','MP4 WEBM MKV MOV AVI GIF APNG MP3 WAV M4A FLAC OPUS','MP3 WAV AAC M4A FLAC OGG OPUS AIFF ALAC WMA','DOCX TXT PNG JPG TIFF HTML','PDF EPUB AZW3 MOBI FB2 TXT HTML','WOFF2 WOFF TTF OTF','','7Z ZIP TAR TGZ TXZ TBZ2','CSV XLSX ODS TSV PDF HTML JSON','PDF PPTX ODP PNG JPG','SVG PDF PNG WEBP JPG ICO','JPG TIFF PNG WEBP AVIF','VTT SRT ASS SSA TTML LRC TXT','JSON YAML XML NDJSON CSV TSV','GLB GLTF OBJ STL PLY 3MF DAE','WEBP GIF APNG MP4 WEBM PNG','PNG ICO ICNS WEBP']
 const words=s=>s.split(' ').filter(Boolean)
 const has=(s,v)=>words(s).includes(v)
-const total=new Set(sources.flatMap(words)).size
+const fromPairs=items=>items.reduce((obj,p)=>{obj[p[0]]=p[1];return obj},Object.create(null))
+const total=new Set([].concat(...sources.map(words))).size
 const info={
 PDF:'固定页面布局，适合打印和跨设备阅读。后续修改正文较困难。',DOCX:'可在 Word 中编辑文字和表格。复杂分栏、字体和分页可能变化。',ODT:'开放文档格式，便于在办公软件中继续编辑。专有样式可能变化。',RTF:'保留基础字体和段落样式，适合交换简单文档。复杂对象可能丢失。',TXT:'只输出纯文字，图片、字体和排版不会保留。',HTML:'用浏览器阅读，可保留标题与链接。外部图片可能需要随文件一起保存。',MD:'用轻量标记保留标题、列表和链接，复杂排版将被简化。',
 JPG:'适合照片和社交分享。有损压缩可减小体积，透明区域会填充为底色。',PNG:'无损压缩，适合截图和透明图形。照片通常比 JPG 更大。',WEBP:'支持透明度和较高压缩率，适合网页。旧软件可能无法预览。',AVIF:'适合高压缩率照片，编码较慢，旧设备的解码支持有限。',TIFF:'适合扫描件和后期编辑，可保留较多细节，文件通常较大。',BMP:'像素数据占用空间较大，适合要求位图输入的传统软件。',ICO:'用于 Windows 图标和网站图标，可在一个文件中存入多个尺寸。',ICNS:'用于 macOS 应用图标，包含多个分辨率版本。',GIF:'每帧最多 256 色，适合短动画。渐变可能出现色带，不包含声音。',APNG:'支持全彩和半透明动画，不含声音。长动画文件较大。',
@@ -282,7 +289,7 @@ GLB:'将模型、材质和贴图打包为二进制文件，适合分享和网页
 function schema(i,f,src,v){
 const groups={}
 let group='常用设置'
-const add=(k,...pairs)=>{(groups[group]??=[]).push([k,pairs.map(x=>x.split('|'))])}
+const add=(k,...pairs)=>{(groups[group]||(groups[group]=[])).push([k,pairs.map(x=>x.split('|'))])}
 const is=s=>has(s,f),cat=(...a)=>a.includes(i)
 const audio=is('MP3 M4A WAV FLAC OPUS OGG AAC ALAC AIFF WMA')
 const video=is('MP4 WEBM MOV AVI MKV')
@@ -402,11 +409,11 @@ add('文件命名','保留原名|仅修改扩展名，方便与源文件对应�
 if(cat(1,2,3,12)&&!is('ICO ICNS GIF BMP APNG PDF'))add('附加信息','移除元数据|跳过可选标签，例如拍摄位置、作者或专辑名。画面和正文仍可能包含个人信息。','尽量保留|复制目标支持的标签，可能包含定位等信息。')
 add('遇到重名','自动编号|在文件名后追加序号，同时保留已有文件。','跳过该文件|保留已有文件，不生成同名副本。')
 const duration=i===3?210:i===16?6:90
-const find=k=>Object.values(groups).flat().find(t=>t[0]===k)?.[1]
-const expand=(k,...args)=>find(k)?.push(...args.map(t=>t.split('|')))
-const num=(k,x,min,max,step,u,d)=>{let a=[[String(x),d]];a.num={min,max,step,u};(groups[group]??=[]).push([k,a])}
+const find=k=>([].concat(...Object.values(groups)).find(t=>t[0]===k)||[])[1]
+const expand=(k,...args)=>{const arr=find(k);if(arr)arr.push(...args.map(t=>t.split('|')))}
+const num=(k,x,min,max,step,u,d)=>{let a=[[String(x),d]];a.num={min,max,step,u};(groups[group]||(groups[group]=[])).push([k,a])}
 const toggle=(k,d,off='不执行此步骤，保持上一步的结果。')=>add(k,'关闭|'+off,'开启|'+d)
-const move=(k,to)=>{for(let g of Object.keys(groups)){let j=groups[g].findIndex(z=>z[0]===k);if(j>=0){(groups[to]??=[]).push(...groups[g].splice(j,1));if(!groups[g].length)delete groups[g];break}}}
+const move=(k,to)=>{for(let g of Object.keys(groups)){let j=groups[g].findIndex(z=>z[0]===k);if(j>=0){(groups[to]||(groups[to]=[])).push(...groups[g].splice(j,1));if(!groups[g].length)delete groups[g];break}}}
 if(cat(2,3,16)){
 group='常用设置'
 expand('截取范围','自定区间|以源文件开头为零点，结束时间不包含在输出中。')
@@ -682,12 +689,12 @@ const sourceName=j=>j.base+'.'+j.s.toLowerCase()
 const choicesFor=(i,s)=>words(targets[i]).filter(x=>x!==s&&!(s==='JPEG'&&x==='JPG')&&!(i===5&&has('CBZ CBR',s)&&!has('PDF EPUB',x)))
 const common=arr=>choicesFor(arr[0].i,arr[0].s).filter(f=>arr.every(j=>choicesFor(j.i,j.s).includes(f)))
 function job(i,s,base,f,v={}){
-const j={id:++batchSeq,i,s,base:base||bases[i],f:f||choicesFor(i,s)[0],v:{...v},on:true}
+const j={id:++batchSeq,i,s,base:base||bases[i],f:f||choicesFor(i,s)[0],v:Object.assign({},v),on:true}
 if(!base){let n=2;while([...jobs,...draft].some(x=>x.s===s&&x.base===j.base))j.base=bases[i]+'_'+n++}
 return j
 }
 function loadJob(j){
-idx=j.i;src=j.s;out=j.f;vals={...j.v};active='常用设置';normalize()
+idx=j.i;src=j.s;out=j.f;vals=Object.assign({},j.v);active='常用设置';normalize()
 }
 function planned(arr){
 const used=new Set()
@@ -702,7 +709,7 @@ if(vals.遇到重名==='跳过该文件'){skip=true;break}
 final=n.replace('.', '_'+(++c)+'.')
 }
 used.add(r.location+final)
-return {j,r,final,skip,renamed:n!==final,v:{...vals},params:Object.entries(grouped).map(([g,z])=>'<b>'+g+'</b>'+z.map(x=>kv(x[0],shown(x))).join('')).join('')}
+return {j,r,final,skip,renamed:n!==final,v:Object.assign({},vals),params:Object.entries(grouped).map(([g,z])=>'<b>'+g+'</b>'+z.map(x=>kv(x[0],shown(x))).join('')).join('')}
 })
 }
 const catGroups=arr=>[...new Set(arr.map(j=>j.i))].map(i=>arr.filter(j=>j.i===i))
@@ -715,8 +722,8 @@ page='edit'
 function applyEdit(){
 normalize()
 if(stats().err.length){page='preview';return}
-const copy={...vals}
-for(const j of editing){j.f=out;j.v={...copy};loadJob(j);j.v={...vals}}
+const copy=Object.assign({},vals)
+for(const j of editing){j.f=out;j.v=Object.assign({},copy);loadJob(j);j.v=Object.assign({},vals)}
 notice='已更新 '+editing.length+' 项任务'
 editing=[];page=batchFrom
 }
@@ -947,7 +954,7 @@ render()
 if(!['toggle','all','remove'].includes(a)&&root.getBoundingClientRect().top<0)root.scrollIntoView({block:'start'})
 return true
 }
-const flat=()=>Object.values(grouped).flat()
+const flat=()=>[].concat(...Object.values(grouped))
 const fmt=(x,d=2)=>Number(x.toFixed(d))
 const describe=([k,a])=>a.num?a[0][1]:a.find(z=>z[0]===vals[k])[1]
 const shown=([k,a])=>vals[k]+(a.num?' '+a.num.u:'')
@@ -1004,7 +1011,7 @@ if(w/h>a/b)w=h*a/b;else h=w*b/a
 warn.push('裁切会移除画面边缘，请核对主体位置。')
 }
 const box=parseFloat(v.分辨率)
-let factor=v.指定长边?v.指定长边/Math.max(w,h):box?Math.min(1,box/Math.min(w,h),Math.round(box*16/9)/Math.max(w,h)):v.画面尺寸==='缩至 50%'?0.5:v.画面尺寸?.includes('长边')?Math.min(1,parseFloat(v.画面尺寸.slice(3))/Math.max(w,h)):1
+let factor=v.指定长边?v.指定长边/Math.max(w,h):box?Math.min(1,box/Math.min(w,h),Math.round(box*16/9)/Math.max(w,h)):v.画面尺寸==='缩至 50%'?0.5:(v.画面尺寸||"").includes('长边')?Math.min(1,parseFloat(v.画面尺寸.slice(3))/Math.max(w,h)):1
 if(factor>1)warn.push('输出尺寸超过源画面，放大不能增加真实细节。')
 const step=v.视频编码?2:1
 ;[w,h]=[w,h].map(x=>Math.max(step,Math.round(x*factor/step)*step))
@@ -1055,7 +1062,7 @@ if(vals.文件命名==='添加序号')r.filename=r.filename.replace('_001','_'+S
 const issues=r.err.length?'<div class="bad" role="alert">'+r.err.join(' ')+'</div>':''
 const card='<div class="review"><div class="between"><span>预导出 · '+out+'</span><span>示例数据</span></div><div class="big">'+r.size+'</div><div>'+[r.wh,r.seconds?fmt(r.seconds,3)+' 秒':'',flat().length+' 项参数'].filter(Boolean).join('　·　')+'</div>'+'</div>'
 
-return head('预导出详情')+card+issues+section('源文件与输出')+'<div class="panel">'+kv('源文件',(editing.length?editing[0].base:bases[idx])+'.'+src.toLowerCase())+kv('示例大小',r.sourceMB+' MB')+(r.original?kv('源规格',r.original):'')+kv('保存目录',r.location)+kv(+r.files>1?'第一份文件':'输出名称',r.filename)+kv('计划文件数',r.files)+kv('检查方式',vals.完成后检查)+r.details+'<div class="note">'+r.basis+'</div></div>'+section('导出前提醒')+'<div class="panel">'+r.warn.map(x=>'<div class="setting">'+x+'</div>').join('')+'</div>'+section('生效参数 · '+flat().length+' 项')+'<div class="panel">'+Object.entries(grouped).map(([g,list])=>'<div class="between subsection"><b>'+g+'</b>'+btn('revise:'+g,'修改 '+icon(11,14),'more')+'</div>'+list.map(z=>'<details class="item"><summary>'+kv(z[0],shown(z))+'</summary><small>'+describe(z)+(dirty(z)?' 默认值为 '+z[1][0][0]+(z[1].num?.u||'')+'。':'')+'</small></details>').join('')).join('')+'</div><small style="margin-top:14px">仅模拟导出，不读取或写入设备文件。点按参数行可查看说明。</small>'+(r.err.length?'':(editing.length?btn('saveBatch','保存到队列（'+editing.length+' 项）','primary'):btn('go','确认模拟导出','primary')))+btn('back','返回调整','return')
+return head('预导出详情')+card+issues+section('源文件与输出')+'<div class="panel">'+kv('源文件',(editing.length?editing[0].base:bases[idx])+'.'+src.toLowerCase())+kv('示例大小',r.sourceMB+' MB')+(r.original?kv('源规格',r.original):'')+kv('保存目录',r.location)+kv(+r.files>1?'第一份文件':'输出名称',r.filename)+kv('计划文件数',r.files)+kv('检查方式',vals.完成后检查)+r.details+'<div class="note">'+r.basis+'</div></div>'+section('导出前提醒')+'<div class="panel">'+r.warn.map(x=>'<div class="setting">'+x+'</div>').join('')+'</div>'+section('生效参数 · '+flat().length+' 项')+'<div class="panel">'+Object.entries(grouped).map(([g,list])=>'<div class="between subsection"><b>'+g+'</b>'+btn('revise:'+g,'修改 '+icon(11,14),'more')+'</div>'+list.map(z=>'<details class="item"><summary>'+kv(z[0],shown(z))+'</summary><small>'+describe(z)+(dirty(z)?' 默认值为 '+z[1][0][0]+((z[1].num||{}).u||'')+'。':'')+'</small></details>').join('')).join('')+'</div><small style="margin-top:14px">仅模拟导出，不读取或写入设备文件。点按参数行可查看说明。</small>'+(r.err.length?'':(editing.length?btn('saveBatch','保存到队列（'+editing.length+' 项）','primary'):btn('go','确认模拟导出','primary')))+btn('back','返回调整','return')
 }
 function field([k,a]){
 const n=a.num,x=vals[k]
@@ -1063,14 +1070,13 @@ const numeric=n?'<label class="value"><input type="number" aria-label="'+k+'" da
 return '<div class="setting"><div class="between"><b>'+k+'</b>'+numeric+'</div>'+(n?'<input type="range" aria-label="调节'+k+'" data-key="'+k+'" min="'+n.min+'" max="'+n.max+'" step="'+n.step+'" value="'+x+'"><div class="between limits"><span>'+n.min+'</span><span>步长 '+n.step+' · 默认 '+a[0][0]+'</span><span>'+n.max+'</span></div>':'')+'<small>'+describe([k,a])+'</small>'+'</div>'
 }
 const presetIcon='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5z M2 12l10 5 10-5M2 16l10 5 10-5"/></svg>'
-const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
 let templates=[],confirmRemove=-1,templateMessage='',storageNote=''
 function restoreTemplates(state){
-const list=state?.privateContent?.templates
+const list=state&&state.privateContent&&state.privateContent.templates
 if(Array.isArray(list))templates=list.filter(t=>t&&Number.isInteger(t.i)&&sources[t.i]&&typeof t.label==='string'&&typeof t.f==='string'&&words(targets[t.i]).includes(t.f)&&t.v&&typeof t.v==='object'&&Object.values(t.v).every(x=>typeof x==='string'&&!/[<>&"]/.test(x)))
 }
 restoreTemplates({privateContent:{templates:readLocal('qzTemplates',[])}})
-window.addEventListener('openai:set_globals',e=>{restoreTemplates(e.detail?.globals?.widgetState);if(page==='presets'&&!main.querySelector('#tplName:focus'))render()})
 function persistTemplates(){writeLocal('qzTemplates',templates)}
 const allowedTargets=()=>editing.length?common(editing):targetList()
 function suggestions(){
@@ -1112,7 +1118,7 @@ else if(a==='savePreset'){presetReturn=page;page='savePreset'}
 else if(a==='commitPreset'){
 const label=main.querySelector('#tplName').value.trim()
 const error=main.querySelector('#tplError')
-const v=Object.fromEntries(Object.entries(vals).filter(([k])=>keepKey(k)))
+const v=fromPairs(Object.entries(vals).filter(([k])=>keepKey(k)))
 const next=[{i:idx,f:out,v,label},...templates]
 if(!label||templates.some(t=>t.label===label)||stats().err.length||new Blob([JSON.stringify(next)]).size>15000){
 error.textContent=!label?'请输入模板名称。':templates.some(t=>t.label===label)?'名称已存在，请换一个名称。':stats().err[0]||'模板存储空间不足，请删除不用的模板。';return true}
@@ -1125,7 +1131,7 @@ else if(a==='useSaved'||a==='useDefault'){
 const t=(a==='useSaved'?templates:suggestions())[+x]
 if(!t||t.i!==idx||!allowedTargets().includes(t.f))return true
 const keep=Object.entries(vals).filter(([k])=>!keepKey(k))
-out=t.f;reset();vals={...t.v,...Object.fromEntries(keep)};normalize();page='edit'
+out=t.f;reset();vals=Object.assign({},t.v,fromPairs(keep));normalize();page='edit'
 }
 else return false
 render()
@@ -1150,7 +1156,7 @@ function records(){
 const all=pendingRecord==='all'
 return '<header>演示记录'+(history.length?btn('removeRecord:all','清空','danger'):'')+'</header>'+rows(history.length)+(pendingRecord===null?'':'<dialog id="deleteDialog"><h3>'+(all?'清空全部 '+history.length+' 条记录？':'删除这条记录？')+'</h3><p>'+(all?'':esc(history[pendingRecord][5]||name(history[pendingRecord][0],history[pendingRecord][2],history[pendingRecord][4]))+'<br>')+'只删除转换记录，不影响文件和参数模板。</p><div class="between">'+btn('keepRecord','取消','low')+btn('confirmRecord',all?'确认清空':'确认删除','danger')+'</div></dialog>')
 }
-function readLocal(key,def){try{return JSON.parse(localStorage.getItem(key))??def}catch{return def}}
+function readLocal(key,def){try{const value=JSON.parse(localStorage.getItem(key));return value==null?def:value}catch{return def}}
 function writeLocal(key,value){try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}}
 history.splice(0,history.length,...readLocal('qzHistory',history))
 const select=(id,list,x,label)=>btn('choose:'+id,'<span>'+esc(x)+'</span>'+icon(11,15),'pick',label+'，当前 '+x)+'<select hidden aria-label="'+label+'" data-key="'+id+'">'+list.map(y=>'<option '+(y===x?'selected':'')+'>'+esc(y)+'</option>').join('')+'</select>'
@@ -1162,10 +1168,10 @@ function showChoices(trigger,k){
  dlg.setAttribute('aria-label',title)
  const format=k==='source'||k==='target'||k==='输出格式'
  const list=Array.from(control.options)
- const data=nativeSets[page]?fileFields()[k]:['photo','photos','pdfPages'].includes(page)?photoData[k]:page==='local'?(k==='localMode'?nativeModes:k==='localExtra'?extraOptions[nativeMode]:nativeOptions[nativeMode]):page==='merge'?mergeFields().find(z=>z[0]===k)?.[1]:page==='policy'?[['各自设置','保留每个文件单独选择的设置。'],...findField(k.slice(1))[1]]:findField(k)?.[1]
+ const data=nativeSets[page]?fileFields()[k]:['photo','photos','pdfPages'].includes(page)?photoData[k]:page==='local'?(k==='localMode'?nativeModes:k==='localExtra'?extraOptions[nativeMode]:nativeOptions[nativeMode]):page==='merge'?(mergeFields().find(z=>z[0]===k)||[])[1]:page==='policy'?[['各自设置','保留每个文件单独选择的设置。'],...findField(k.slice(1))[1]]:(findField(k)||[])[1]
  dlg.innerHTML='<div class="between top"><h3>'+title+' · '+list.length+' 项</h3>'+btn('closePicker','完成','low')+'</div><div class="pickHint">'+(format?'选择格式，查看用途与兼容性':'对比各项效果，点选后立即生效')+'</div>'+(list.length>6?'<input type="search" class="filterChoice" placeholder="筛选选项或说明" aria-label="筛选选项">':'')+'<div class="scroll">'+list.map((opt,n)=>{
  const val=opt.value
- const d=k==='source'?sourceNote(val)+(info[val]?' '+info[val]:''):k==='target'?formatNote(val)+(info[val]||''):(data?.[n]?.[1]||'')+(k==='输出格式'&&info[val]?' '+info[val]:'')
+ const d=k==='source'?sourceNote(val)+(info[val]?' '+info[val]:''):k==='target'?formatNote(val)+(info[val]||''):(data&&data[n]&&data[n][1]||'')+(k==='输出格式'&&info[val]?' '+info[val]:'')
  return '<button type="button" data-index="'+n+'" aria-pressed="'+opt.selected+'" class="choiceCard"><span class="between"><b>'+esc(val)+'</b><span>'+(opt.selected?'✓ 已选':!n&&!format?'默认':'')+'</span></span><small>'+esc(d)+'</small></button>'
  }).join('')+'</div>'
  root.append(dlg)
@@ -1177,13 +1183,13 @@ e.stopPropagation()
  const b=e.target.closest('button')
  if(!b&&e.target!==dlg)return
  dlg.close()
- if(b?.dataset.index==null)return
+ if(!b||b.dataset.index==null)return
  const n=+b.dataset.index
  if(n===control.selectedIndex)return
  control.selectedIndex=n
  control.dispatchEvent(new Event('change',{bubbles:true}))
  const next=main.querySelector('[data-do="choose:'+k+'"]')
- next?.focus({preventScroll:true})
+ if(next)next.focus({preventScroll:true})
  if(next&&next.getBoundingClientRect().top<0)next.scrollIntoView({block:'center'})
  }
  dlg.showModal()
@@ -1261,7 +1267,7 @@ function mergeFields(){
  }
  add('保存位置','转换目录|统一放入轻转导出目录。','按格式分类|按输出格式建立子目录。')
  add('重名处理','自动编号|避免覆盖已有输出。','跳过|存在同名文件时不写入。')
- settings=Object.fromEntries(fields.map(([key])=>[key,settings[key]]))
+ settings=fromPairs(fields.map(([key])=>[key,settings[key]]))
  return fields
 }
 function mergedName(){
@@ -1284,7 +1290,7 @@ function mergeAction(a,x,s){
  }else if(a==='mergeReview')page='mergeReview'
  else if(a==='mergeGo'){
  const [f,n]=mergedName()
- history.unshift([parts[0].i,'合并',f,'刚刚',{...settings},n,parts.map(sourceName).join('、')])
+ history.unshift([parts[0].i,'合并',f,'刚刚',Object.assign({},settings),n,parts.map(sourceName).join('、')])
  record=0;from='batch';page='result';parts=[]
  }else if(a==='back'&&page==='mergeReview')page='merge'
  else if(a==='back'&&page==='merge')page='batch'
@@ -1306,7 +1312,7 @@ return list||'<div class="center">未找到这种源格式<small>试试输入 JP
 function normalize(){
 for(let a=0;a<6;a++){
 grouped=schema(idx,out,src,vals)
-vals=Object.fromEntries(Object.values(grouped).flat().map(([k,opts])=>[k,opts.num&&vals[k]!=null?vals[k]:opts.some(([x])=>x===vals[k])?vals[k]:opts[0][0]]))
+vals=fromPairs([].concat(...Object.values(grouped)).map(([k,opts])=>[k,opts.num&&vals[k]!=null?vals[k]:opts.some(([x])=>x===vals[k])?vals[k]:opts[0][0]]))
 }
 if(!grouped[active])active=Object.keys(grouped)[0]
 }
@@ -1332,7 +1338,7 @@ let l=bar.querySelector('.lens')
 if(!l){l=document.createElement('span');l.className='lens';bar.prepend(l)}
 const box=t=>({left:t.offsetLeft+'px',top:t.offsetTop+'px',width:t.offsetWidth+'px',height:t.offsetHeight+'px'})
 Object.assign(l.style,box(target))
-if(old&&old!==target&&!reduce.matches)l.animate([box(old),{transform:'scale(1.08,.94)',offset:.55},{...box(target),transform:'scale(1)'}],{duration:410,easing:'cubic-bezier(.22,.86,.25,1.08)'})
+if(old&&old!==target&&!reduce.matches)l.animate([box(old),{transform:'scale(1.08,.94)',offset:.55},Object.assign(box(target),{transform:'scale(1)'})],{duration:410,easing:'cubic-bezier(.22,.86,.25,1.08)'})
 }
 function glass(prev){
 const next=realPages.includes(page)||page==='styles'?Math.max(0,['home','toolbox','bulk'].indexOf(toolParent)):['joinMedia','joinPDF','bulk','photos','local','merge','mergeReview'].includes(page)||page==='batch'||editing.length||['reviewAll','policy','done','add','audit'].includes(page)?2:page==='saved'||page==='history'||page==='result'?3:nativeSets[page]||['pdfPages','soundTrack','muteVideo','toolbox','docs','dataFiles','decode'].includes(page)||page==='tools'||page==='pick'||(page==='edit'&&origin==='tools')?1:0
@@ -1359,7 +1365,8 @@ const dx=e.changedTouches[0].clientX-finger.clientX,dy=e.changedTouches[0].clien
 finger=null
 if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*2){const gs=Object.keys(grouped);switchGroup(gs[gs.indexOf(active)+(dx<0?1:-1)])}
 },{passive:true})
-new ResizeObserver(()=>glass()).observe(root)
+if(window.ResizeObserver)new ResizeObserver(()=>glass()).observe(root)
+else window.addEventListener('resize',()=>glass())
 function render(){
 nav.innerHTML=['首页','工具','批量','记录'].map((x,i)=>btn(['home','toolbox','bulk','saved'][i],icon([9,7,8,10][i])+x,page===['home','toolbox','bulk','saved'][i]?'on':'')).join('')
 let html=''
@@ -1429,10 +1436,10 @@ else if(k==='target'){out=x;reset()}
 else vals[k]=x
 render()
 const control=main.querySelector('[data-do="choose:'+k+'"]')
-control?.focus({preventScroll:true})
+if(control)control.focus({preventScroll:true})
 })
 root.addEventListener('click',e=>{
-const b=e.target.closest('button');if(!b?.dataset.do)return
+const b=e.target.closest('button');if(!b||!b.dataset.do)return
 const [a,x,s]=b.dataset.do.split(':')
 if(photoActions(a,x)||realNavigation(a))return
 if(a==='choose'){showChoices(b,x);return}
@@ -1451,9 +1458,9 @@ else if(a==='opt'){vals[x]=findField(x)[1][+s][0]}
 else if(a==='revise'){active=x;page='edit'}
 else if(a==='group'){switchGroup(x);return}
 else if(a==='reset')reset()
-else if(a==='go'){if(stats().err.length)return;history.unshift([idx,src,out,'刚刚',{...vals}]);record=0;from='home';page='result'}
+else if(a==='go'){if(stats().err.length)return;history.unshift([idx,src,out,'刚刚',Object.assign({},vals)]);record=0;from='home';page='result'}
 else if(a==='result'){record=+x;from=page;page='result'}
-else if(a==='again'){const [i,s,f,,v]=history[record];origin='history';start(i,s);out=f;vals={...v}}
+else if(a==='again'){const [i,s,f,,v]=history[record];origin='history';start(i,s);out=f;vals=Object.assign({},v)}
 else if(a==='back')page=page==='preview'?'edit':page==='edit'?origin:page==='result'?from:page==='pick'&&changing?'edit':'home'
 else if(a==='change'){changing=true;query='';page='pick'}
 else{changing=false;page=a;query=''}

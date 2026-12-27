@@ -64,14 +64,20 @@ final class MediaTools {
      if(ex.getSampleTrackIndex()!=i)throw new IOException();
      int frames=0;
      do{
-      if(frames++%64==0)progress.update(0,0);
+      // Some older extractors report one more advance at the end.
+      if(ex.getSampleTrackIndex()<0)break;
+      if(frames%64==0)progress.update(0,0);
       data.clear();
       int size=ex.readSampleData(data,0);
-      if(size<0)throw new IOException();
+      if(size<0){
+       if(frames>0&&ex.getSampleTime()<0)break;
+       throw new IOException("Cannot read sample "+frames+" of "+type);
+      }
       int flags=(ex.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0;
       info.set(0,size,Math.max(0,ex.getSampleTime()-start),flags);
-      mux.writeSampleData(track,data,info);
+      mux.writeSampleData(track,data,info);frames++;
      }while(ex.advance());
+     if(frames==0)throw new IOException("Empty media track");
      mux.stop();return;
     }finally{mux.release();}
    }

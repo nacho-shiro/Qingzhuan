@@ -112,7 +112,7 @@ public final class Smoke extends Instrumentation {
    runOnMainSync(()->web.evaluateJavascript("document.querySelectorAll('#compat a').length",answer::offer));
    if("4".equals(answer.poll(3,TimeUnit.SECONDS))){System.out.println("Legacy WebView fallback");return;}
   }
-  throw new AssertionError("WebView did not render application");
+  throw new AssertionError("WebView did not render application: "+android.webkit.WebView.getCurrentWebViewPackage().versionName);
  }
  static void invalidInputs()throws Exception{
   for(String broken:new String[]{"\"a", "\"a\"z,b"}){
