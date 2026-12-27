@@ -17,8 +17,8 @@ $aligned="$work/aligned.apk"
 $resources="$work/res.zip"
 $assets='assets'
 $manifest='AndroidManifest.xml'
-$sources=@("MainActivity.java","LocalMerge.java","MediaTools.java","Outputs.java")
-$apk='Qingzhuan-0.6.1.apk'
+$sources=@("MainActivity.java","LocalMerge.java","MediaTools.java","Outputs.java","Documents.java","Streams.java")
+$apk='Qingzhuan-0.7.0.apk'
 New-Item -ItemType Directory -Force .tools,$work|Out-Null
 if($Smoke){
  $apk='build/smoke.apk'

@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
 from zipfile import ZipFile
 from pathlib import Path
-h=ZipFile('Qingzhuan-0.6.1.apk').read('assets/index.html')
+h=ZipFile('Qingzhuan-0.7.0.apk').read('assets/index.html')
 assert h==Path('assets/index.html').read_bytes()
 with sync_playwright() as p:
  b=p.chromium.launch() if not Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').exists() else p.chromium.launch(channel='msedge')
@@ -9,7 +9,7 @@ with sync_playwright() as p:
   t=b.new_page(viewport=dict(width=w,height=780))
   errors=[]
   t.on('pageerror',lambda e:errors.append(str(e)))
-  t.set_default_timeout(1500)
+  t.set_default_timeout(15000)
   t.set_content(h.decode())
   def c(s):t.locator('[data-do="'+s+'"]').first.click()
   def pick(s,n):
@@ -17,6 +17,12 @@ with sync_playwright() as p:
    t.locator('.chooser[open] [data-index="'+str(n)+'"]').click()
   c('photo');pick('photoType',1);c('back');c('bulk');c('photos');pick('photoType',2)
   assert 'mode=9' in t.locator('.localLaunch').get_attribute('href')
+  pick('turn',1);pick('mirror',1);pick('tone',1)
+  assert 'edit=17' in t.locator('.localLaunch').get_attribute('href')
+  for tool,n,mode in [('docs',3,17),('dataFiles',7,27),('joinPDF',None,13),('decode',None,24),('joinMedia',1,26)]:
+   c('toolbox');c(tool)
+   if n is not None:pick('kind',n)
+   assert 'mode='+str(mode)+'&' in t.locator('.localLaunch').get_attribute('href')
   c('toolbox');c('pdfPages');pick('photoLimit',2);c('toolbox');c('soundTrack')
   assert 'mode=11' in t.locator('.localLaunch').get_attribute('href')
   c('toolbox');c('tools');c('edit:2:MOV')

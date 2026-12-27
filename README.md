@@ -2,13 +2,15 @@
 
 Android 本地文件工具，支持图片转换、PDF 逐页导出、音视频轨道提取和文件合并。无需账号，应用不申请互联网权限。
 
-**0.6.1 预发布** · Android 8.0+ · [English](README.en.md) · [隐私说明](PRIVACY.md) · [版本说明](CHANGELOG.md)
+**0.7.0 预发布** · Android 8.0+ · [English](README.en.md) · [隐私说明](PRIVACY.md) · [版本说明](CHANGELOG.md)
 
 <p align="center">
 <img src="docs/home.png" width="30%" alt="首页">
 <img src="docs/toolbox.png" width="30%" alt="本地工具">
 <img src="docs/bulk.png" width="30%" alt="批量工具">
 </p>
+
+[下载 0.7.0 预览版](https://github.com/nacho-shiro/Qingzhuan/releases/tag/v0.7.0-preview) · [反馈问题](https://github.com/nacho-shiro/Qingzhuan/issues)
 
 ## 可实际导出的内容
 
@@ -20,9 +22,14 @@ Android 本地文件工具，支持图片转换、PDF 逐页导出、音视频�
 | 工具 → 提取音频 | 复制视频中第一条兼容 AAC 轨道到 M4A |
 | 工具 → 导出无声视频 | 复制第一条兼容 H.264 或 HEVC 视频轨道到 MP4，舍弃声音等其他轨道 |
 | 批量 → 文件合并 | UTF-8 文本拼接、图片合成多页 PDF、横向或纵向拼图、ZIP 打包 |
+| 工具 → 文档与文字 | DOCX、PPTX、ODT 正文提取为 TXT 或重排 PDF；TXT 转 PDF 或基础 DOCX。不保留原版式 |
+| 工具 → 表格与字幕 | CSV、TSV、二维 JSON 数组互转（JSON 导出到 CSV），SRT 与 VTT 互转及字幕转纯文字。UTF-8 文本或解压正文 XML 合计最多 8 MiB |
+| 批量 → 合并 PDF | 无密码 PDF 逐页渲染后合并，链接和可搜索文字会丢失 |
+| 工具 → 解码为 WAV | 系统解码器支持的音频轨道转单声道或立体声 16 位 PCM |
+| 批量 → 拼接音视频 | 编码配置一致的 AAC，或尺寸方向和配置一致的 H.264 / HEVC 片段，所有片段须同时含兼容 AAC 或均无音轨 |
 | 记录 | 查看最近 100 项本地输出，打开、分享、移除或清空记录 |
 
-音视频仅重新封装兼容的轨道，不更改编码、分辨率或码率。源格式支持取决于设备和文件提供方。实验室、示例队列和格式库只演示交互，不处理实际文件。演示参数组合数不代表可转换格式数。
+视频提取和拼接仅重新封装兼容轨道，不更改分辨率或码率。图片支持旋转、镜像、灰度、鲜艳与负片。源格式支持取决于设备和文件提供方。实验室、示例队列和格式库只演示交互，不处理实际文件。演示参数组合数不代表可转换格式数。
 
 ## 安装与使用
 

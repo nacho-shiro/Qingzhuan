@@ -43,7 +43,10 @@ public class MainActivity extends Activity {
     android.net.Uri u=r.getUrl();
     if(r.hasGesture()&&r.isForMainFrame()&&"qingzhuan://records".equals(u.toString())){merge.outputs.show();return true;}
     if(r.hasGesture()&&r.isForMainFrame()&&"qingzhuan".equals(u.getScheme())&&"merge".equals(u.getHost())){
-     try{merge.begin(Integer.parseInt(u.getQueryParameter("mode")),Integer.parseInt(u.getQueryParameter("option")),Integer.parseInt(u.getQueryParameter("extra")));}catch(NumberFormatException ignored){}
+     try{
+      String edit=u.getQueryParameter("edit");
+      merge.begin(Integer.parseInt(u.getQueryParameter("mode")),Integer.parseInt(u.getQueryParameter("option")),Integer.parseInt(u.getQueryParameter("extra")),edit==null?0:Integer.parseInt(edit));
+     }catch(NumberFormatException ignored){}
     }return true;}
   });
   try(InputStream in=getAssets().open("index.html");ByteArrayOutputStream buf=new ByteArrayOutputStream()){
