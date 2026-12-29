@@ -204,6 +204,9 @@ button{cursor:pointer}
 #qing :focus-visible{outline:3px solid var(--tone);outline-offset:2px}
 #qing .localLaunch{margin-bottom:10px}
 @supports not (color:light-dark(white,black)){
+ #qing nav,#qing .tabs,#qing .lens,#qing dialog::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+ #qing .art g[filter]{filter:none}
+ #qing .hero,#qing nav,#qing .tabs,#qing .lens,#qing .choiceCard{box-shadow:none}
  #qing{--ink:#173439;--base:#f2f7f7;--sub:#486267;--sheet:white;--line:#dce6e6;--strong:#225b5e;--tone:#235a5d;min-height:100vh}
  #qing .tabs,#qing .tabs button,#qing nav,#qing .hero,#qing .review,#qing .note,#qing button.pick{background:#e2eeee}
  #qing .hero,#qing .review,#qing .tabs button.sel{background:#28595c;color:white}
@@ -740,6 +743,8 @@ return head('添加示例文件')+'<div class="panel"><div class="setting">每�
 }
 function basket(){return draft.length?draft.map((j,k)=>'<div class="between">'+sourceName(j)+btn('unstage:'+k,'撤销','low')+'</div>').join('')+btn('append','加入队列（'+draft.length+'）','primary'):'<div class="setting">暂未选择</div>'}
 let photoType=0,photoQuality=0,photoLimit=0,turn=0,mirror=0,tone=0
+let pdfLimit=readLocal('pdfLimit',0)
+if(![0,1,2].includes(pdfLimit))pdfLimit=0
 const realTools=[
  ['photo',1,'图片转换','JPG、PNG、WebP'],
  ['pdfPages',4,'PDF 转图片','逐页生成 PNG，打包为 ZIP'],
@@ -853,11 +858,12 @@ const photoData={
  tone:[['原色','不添加色彩滤镜。'],['灰度','去除颜色，保留明暗。'],['鲜艳','饱和度提高到 135%，高饱和照片可能偏色。'],['负片','反转 RGB 三个颜色通道，透明度不变。']],
  photoType:[['JPG','适合分享照片，透明区域会变为白色。'],['PNG','无损编码，保留透明区域，仍受尺寸上限影响。'],['WebP','有损编码，可保留透明区域。']],
  photoQuality:[['85%','平衡细节和文件大小。'],['95%','优先保留纹理，文件通常更大。'],['65%','减少体积，边缘可能出现压缩痕迹。']],
- photoLimit:[['2048 px','适合屏幕查看。'],['1280 px','适合聊天分享。'],['720 px','适合小图预览。']]
+ photoLimit:[['2048 px','适合屏幕查看。'],['1280 px','适合聊天分享。'],['720 px','适合小图预览。']],
+ pdfLimit:[['2048 px','保留更多小字细节，处理多页时占用空间更多。'],['1280 px','兼顾屏幕阅读与文件大小。'],['720 px','适合快速预览，小字可能不清晰。']]
 }
 function photoPage(){
  const row=(k,label,n)=>'<div class="setting"><div class="between"><b>'+label+'</b>'+select(k,photoData[k].map(z=>z[0]),photoData[k][n][0],label)+'</div><small>'+photoData[k][n][1]+'</small></div>'
- if(page==='pdfPages')return head('PDF 转图片')+'<div class="panel">'+row('photoLimit','输出长边',photoLimit)+'</div><div class="note">逐页渲染为白底 PNG，按页码打包。请使用本地、无需密码的 PDF。</div><a class="localLaunch" href="qingzhuan://merge?mode=10&amp;option=0&amp;extra='+photoLimit+'">选择 PDF 并转换</a>'
+ if(page==='pdfPages')return head('PDF 转图片')+'<div class="panel">'+row('pdfLimit','输出长边',pdfLimit)+'</div><div class="note">逐页渲染为白底 PNG，按页码打包。长边设置单独保存，不影响图片模板。请使用本地、无需密码的 PDF。</div><a class="localLaunch" href="qingzhuan://merge?mode=10&amp;option=0&amp;extra='+pdfLimit+'">选择 PDF 并转换</a>'
  const multi=page==='photos'
  return head(multi?'批量图片转换':'本地图片转换')+'<div class="panel tplStrip">'+btn('styles',presetIcon+'<span>参数模板<small>单图和批量共用 · 已存 '+photoStyles.length+' 个</small></span>'+icon(11,16),'tplOpen')+'</div><div style="height:12px"></div>'+'<div class="panel">'+row('photoType','输出格式',photoType)+(photoType===1?'':row('photoQuality','编码质量',photoQuality))+row('photoLimit','长边上限',photoLimit)+row('turn','旋转',turn)+row('mirror','镜像',mirror)+row('tone','色彩',tone)+'</div><div class="note">'+(multi?'可多选静态图片，按顺序编号打包为 ZIP。一项失败将取消整批输出。':'选择一张系统可读取的静态图片。')+'大图会先降采样，实际尺寸可能低于上限。不会放大原图或复制原始元数据。请为结果选择新文件。</div>'+btn('savePhoto','保存为图片默认参数','return')+'<a class="localLaunch" href="qingzhuan://merge?mode='+((multi?7:4)+photoType)+'&amp;option='+photoQuality+'&amp;extra='+photoLimit+'&amp;edit='+(turn+4*mirror+12*tone)+'">选择图片并转换</a><small>在本机处理。保存后可从「记录」打开或分享。</small>'
 }
@@ -1419,7 +1425,8 @@ root.addEventListener('change',e=>{
 const k=e.target.dataset.key,x=e.target.value
 if(!k)return
 if(nativeSets[page]){nativeChoices[page+(k==='detail'?'Detail':'')]=e.target.selectedIndex;writeLocal('nativeChoices',nativeChoices);render();return}
-if(['photo','photos','pdfPages'].includes(page)){if(k==='photoType')photoType=e.target.selectedIndex;else if(k==='photoQuality')photoQuality=e.target.selectedIndex;else if(k==='turn')turn=e.target.selectedIndex;else if(k==='mirror')mirror=e.target.selectedIndex;else if(k==='tone')tone=e.target.selectedIndex;else photoLimit=e.target.selectedIndex;render();return}
+if(page==='pdfPages'&&k==='pdfLimit'){pdfLimit=e.target.selectedIndex;writeLocal('pdfLimit',pdfLimit);render();return}
+if(['photo','photos'].includes(page)){if(k==='photoType')photoType=e.target.selectedIndex;else if(k==='photoQuality')photoQuality=e.target.selectedIndex;else if(k==='turn')turn=e.target.selectedIndex;else if(k==='mirror')mirror=e.target.selectedIndex;else if(k==='tone')tone=e.target.selectedIndex;else photoLimit=e.target.selectedIndex;render();return}
 if(page==='local'){if(k==='localMode'){nativeMode=e.target.selectedIndex;nativeOption=nativeExtra=0}else if(k==='localExtra')nativeExtra=e.target.selectedIndex;else nativeOption=e.target.selectedIndex;render();return}
 if(page==='merge'){settings[k]=x;render();return}
 if(page==='policy'){prefs[k.slice(1)]=x;render();return}

@@ -67,7 +67,20 @@ with sync_playwright() as p:
    c('toolbox');c(tool)
    if n is not None:pick('kind',n)
    assert 'mode='+str(mode)+'&' in t.locator('.localLaunch').get_attribute('href')
-  c('toolbox');c('pdfPages');pick('photoLimit',2);c('toolbox');c('soundTrack')
+  c('toolbox');c('photo');c('styles');c('sampleStyle:0')
+  assert launch()['extra']==['1']
+  c('toolbox');c('pdfPages')
+  assert launch()['extra']==['0']
+  pick('pdfLimit',2)
+  assert launch()['extra']==['2']
+  for tool in ['photo','photos']:
+   c('toolbox');c(tool)
+   assert launch()['extra']==['1']
+  t.reload();c('toolbox');c('pdfPages')
+  assert launch()['extra']==['2']
+  c('toolbox');c('photo')
+  assert launch()['extra']==['0']
+  c('toolbox');c('soundTrack')
   assert 'mode=11' in t.locator('.localLaunch').get_attribute('href')
   c('toolbox');c('tools');c('edit:2:MOV')
   c('choose:target')

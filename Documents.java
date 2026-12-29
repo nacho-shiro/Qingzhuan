@@ -33,20 +33,66 @@ final class Documents {
  static String utf(InputStream in)throws IOException{
   return java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(read(in))).toString().replaceFirst("^\uFEFF","");
  }
+ // File numbering and ZIP order can both differ from the actual slide list.
+ private static InputError badSlides(){return new InputError("无法核对 PPTX 页序或缺少幻灯片，请重新保存原文件后再试。");}
+ private static final class SlideOrder {
+  final List<String> ids=new ArrayList<>();
+  final Map<String,Integer> pages=new HashMap<>();
+  void read(XmlPullParser p,boolean listing)throws Exception{
+   int listDepth=-1;
+   for(int ev=p.next();ev!=XmlPullParser.END_DOCUMENT;ev=p.next()){
+    if(ev==XmlPullParser.END_TAG&&p.getDepth()==listDepth)listDepth=-1;
+    if(ev!=XmlPullParser.START_TAG)continue;
+    if(listing){
+     if("sldIdLst".equals(p.getName())&&p.getDepth()==2)listDepth=p.getDepth();
+     if(!"sldId".equals(p.getName())||p.getDepth()!=listDepth+1)continue;
+     String ref=null;
+     for(int i=0;i<p.getAttributeCount();i++){
+      String ns=p.getAttributeNamespace(i);
+      if("id".equals(p.getAttributeName(i))&&ns!=null&&ns.endsWith("/relationships"))ref=p.getAttributeValue(i);
+     }
+     if(ref==null||ref.isEmpty())throw badSlides();
+     ids.add(ref);
+    }else if("Relationship".equals(p.getName())){
+     String type=p.getAttributeValue(null,"Type"),target=p.getAttributeValue(null,"Target"),id=p.getAttributeValue(null,"Id");
+     if(type==null||!type.endsWith("/slide")||"External".equals(p.getAttributeValue(null,"TargetMode")))continue;
+     if(id==null||target==null||!target.matches("(?:/ppt/|\\./)?slides/slide[0-9]+\\.xml"))continue;
+     if(pages.put(id,Integer.parseInt(target.replaceAll("\\D","")))!=null)throw badSlides();
+    }
+   }
+  }
+  String join(Map<Integer,String> blocks)throws InputError{
+   List<String> ordered=new ArrayList<>();
+   Set<Integer> used=new HashSet<>();
+   for(String id:ids){
+    Integer page=pages.get(id);
+    if(page==null||!used.add(page)||!blocks.containsKey(page))throw badSlides();
+    ordered.add(blocks.get(page));
+   }
+   if(ordered.isEmpty())throw badSlides();
+   return TextUtils.join("\n",ordered);
+  }
+ }
  static String office(InputStream in)throws Exception{
   TreeMap<Integer,String> blocks=new TreeMap<>();
+  SlideOrder slides=null;
   int total=0;
   try(ZipInputStream z=new ZipInputStream(in)){
    ZipEntry entry;
    while((entry=z.getNextEntry())!=null){
     String name=entry.getName();
     boolean odt=name.equals("content.xml");
-    if(!odt&&!name.equals("word/document.xml")&&!name.matches("ppt/slides/slide[0-9]+\\.xml"))continue;
-    int page=name.startsWith("ppt/")?Integer.parseInt(name.replaceAll("\\D","")):0;
+    boolean listing=name.equals("ppt/presentation.xml"),rels=name.equals("ppt/_rels/presentation.xml.rels");
+    if(!listing&&!rels&&!odt&&!name.equals("word/document.xml")&&!name.matches("ppt/slides/slide[0-9]+\\.xml"))continue;
     byte[] xml=read(z);total+=xml.length;if(total>LIMIT)throw tooLarge();
     XmlPullParser p=Xml.newPullParser();
     p.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false);
     p.setInput(new ByteArrayInputStream(xml),null);
+    if(listing||rels){
+     if(slides==null)slides=new SlideOrder();
+     slides.read(p,listing);continue;
+    }
+    int page=name.startsWith("ppt/")?Integer.parseInt(name.replaceAll("\\D","")):0;
     StringBuilder text=new StringBuilder();boolean writing=false;
     for(int ev=p.next();ev!=XmlPullParser.END_DOCUMENT;ev=p.next()){
      String tag=p.getName();
@@ -63,7 +109,7 @@ final class Documents {
     blocks.put(page,text.toString());
    }
   }
-  String result=TextUtils.join("\n",blocks.values());
+  String result=slides==null?TextUtils.join("\n",blocks.values()):slides.join(blocks);
   if(result.trim().isEmpty())throw new InputError("未读到正文。请使用含可选中文字且没有密码的 DOCX、PPTX 或 ODT 文件。");
   return result;
  }

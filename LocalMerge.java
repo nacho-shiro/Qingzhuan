@@ -247,7 +247,7 @@ final class LocalMerge {
  }
  String details(){
   String text="源文件："+files.size()+" 份\n输出格式："+exts[mode].toUpperCase(Locale.ROOT)
-    +"\n实际大小："+android.text.format.Formatter.formatFileSize(host,pending.length())+"（"+pending.length()+" 字节）";
+    +"\n实际大小："+outputs.fileSize(pending.length())+"（"+pending.length()+" 字节）";
   if(mode==0)text+="\n文件间隔："+new String[]{"空一行","换行","直接相连"}[option]+"\n文字标记："+new String[]{"UTF-8 纯文本","带 BOM","插入文件名"}[extra];
   if(mode==1)text+="\n页面："+new String[]{"A4 纵向","A4 横向","按图比例"}[option]+"，共 "+files.size()+" 页\n页边距："+(18*extra)+" pt"+(extra>0?"（短页自动缩小）":"");
   if(mode==2)text+="\n压缩级别："+new int[]{6,1,9}[option]+"\n目录："+new String[]{"根目录","逐项分目录","统一子目录"}[extra];
@@ -321,18 +321,29 @@ final class LocalMerge {
  }
  Bitmap part(Uri u)throws IOException{return decode(u,2048);}
  Bitmap decode(Uri u,int cap)throws IOException{
+  if(android.os.Build.VERSION.SDK_INT>=28){
+   return ImageDecoder.decodeBitmap(ImageDecoder.createSource(host.getContentResolver(),u),(d,info,s)->{
+    d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+    int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+    int edge=Math.max(w,h);
+    if(edge>cap){
+     float factor=(float)cap/edge;
+     d.setTargetSize(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)));
+    }
+   });
+  }
   BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
   try(InputStream in=open(u)){BitmapFactory.decodeStream(in,null,o);}
-  int sample=1;
-  while(Math.max(o.outWidth,o.outHeight)/sample>cap)sample*=2;
-  o.inSampleSize=sample;o.inJustDecodeBounds=false;
-  if(android.os.Build.VERSION.SDK_INT>=28){
-   final int n=sample;
-   return ImageDecoder.decodeBitmap(ImageDecoder.createSource(host.getContentResolver(),u),(d,info,s)->{d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);d.setTargetSampleSize(Math.max(n,(Math.max(info.getSize().getWidth(),info.getSize().getHeight())+cap-1)/cap));});
-  }
+  int edge=Math.max(o.outWidth,o.outHeight);
+  // On Android 8, subsample without undershooting and scale the remainder
+  // during decoding. Both density values are just a ratio, not display DPI.
+  o.inSampleSize=Integer.highestOneBit(Math.max(1,edge/cap));
+  o.inJustDecodeBounds=false;
+  if(edge>cap){o.inDensity=edge;o.inTargetDensity=cap*o.inSampleSize;o.inScaled=true;}
   Bitmap raw;
   try(InputStream in=open(u)){raw=BitmapFactory.decodeStream(in,null,o);}
   if(raw==null)throw new IOException();
+  raw.setDensity(Bitmap.DENSITY_NONE);
   int orientation=1;
   try(InputStream in=open(u)){
    android.media.ExifInterface exif=new android.media.ExifInterface(in);
@@ -364,9 +375,9 @@ final class LocalMerge {
   }
  }
  void convertImage(OutputStream out,int index,int mode)throws IOException{
-  Bitmap src=part(files.get(index));
+  int limit=new int[]{2048,1280,720}[extra];
+  Bitmap src=decode(files.get(index),limit);
   try{
-   int limit=new int[]{2048,1280,720}[extra];
    float factor=Math.min(1f,(float)limit/Math.max(src.getWidth(),src.getHeight()));
    int w=Math.max(1,Math.round(src.getWidth()*factor)),h=Math.max(1,Math.round(src.getHeight()*factor));
    int quarter=edit%4,flip=(edit/4)%3,tone=edit/12;

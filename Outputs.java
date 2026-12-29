@@ -22,6 +22,7 @@ final class Outputs {
   save();
  }
  private void save(){store.edit().putString("items",entries.toString()).apply();}
+ String fileSize(long bytes){return android.text.format.Formatter.formatFileSize(host,bytes);}
  private void remove(int index){
   String u=((JSONArray)entries.remove(index)).optString(0);
   for(int i=0;i<entries.length();i++)if(entries.optJSONArray(i).optString(0).equals(u))return;
@@ -39,7 +40,7 @@ final class Outputs {
   String[] list=new String[count];
   for(int i=0;i<count;i++){
    JSONArray e=entries.optJSONArray(count-i-1);
-   list[i]=e.optString(1)+String.format(Locale.ROOT,"%n%tF %<tR · %.1f KB",new Date(e.optLong(4)),e.optLong(3)/1024d);
+   list[i]=e.optString(1)+String.format(Locale.ROOT,"%n%tF %<tR · %s",new Date(e.optLong(4)),fileSize(e.optLong(3)));
   }
   b.setItems(list,(d,i)->detail(count-i-1)).setNeutralButton("清空",(d,i)->confirm(-1)).show();
  }

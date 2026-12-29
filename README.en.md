@@ -1,6 +1,8 @@
 # Qingzhuan for Android
 
-[Download the stable APK](https://github.com/nacho-shiro/Qingzhuan/releases/latest) · [简体中文](README.md) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
+[Android downloads and release notes](https://github.com/nacho-shiro/Qingzhuan/releases) · [简体中文](README.md) · [Privacy](PRIVACY.md) · [Changes](CHANGELOG.md)
+
+Releases marked **Pre-release** are preview builds. Choose the APK for the intended version and verify it against the checksums on the same release page.
 
 Offline file tools for Android 8.0 and later with a Chinese interface. Use an up-to-date Android System WebView for the full interface. No account or internet permission is required. External file providers and share targets may communicate independently.
 

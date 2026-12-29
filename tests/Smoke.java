@@ -126,7 +126,20 @@ public final class Smoke extends Instrumentation {
   for(int i=0;i<60;i++){
    runOnMainSync(()->web.evaluateJavascript("(function(){if(typeof window.qzBack==='function' && document.querySelector('[data-do=photo]'))return 'full';return 'pending'})()",answer::offer));
    String result=answer.poll(2,TimeUnit.SECONDS);
-   if("\"full\"".equals(result))return;
+   if("\"full\"".equals(result)){
+    // A JS result only says the DOM exists. Wait for its visible frame before
+    // exercising picker results, just as a user would wait for the controls.
+    CountDownLatch drawn=new CountDownLatch(1);
+    runOnMainSync(()->web.postVisualStateCallback(1,new WebView.VisualStateCallback(){
+     public void onComplete(long id){
+      web.postOnAnimation(()->web.postOnAnimation(drawn::countDown));
+      web.invalidate();
+     }
+    }));
+    if(!drawn.await(20,TimeUnit.SECONDS))throw new AssertionError("WebView did not draw the home screen");
+    await(()->web.isShown()&&web.hasWindowFocus(),"WebView missing window focus");
+    return;
+   }
    Thread.sleep(100);
   }
   if(android.os.Build.VERSION.SDK_INT<30){
@@ -180,7 +193,8 @@ public final class Smoke extends Instrumentation {
   void verifyImage(File file,int width,int height,String mime)throws Exception{
    BitmapFactory.Options info=new BitmapFactory.Options();info.inJustDecodeBounds=true;
    BitmapFactory.decodeFile(file.getPath(),info);
-   check(info.outWidth==width&&info.outHeight==height&&mime.equals(info.outMimeType));
+   if(info.outWidth!=width||info.outHeight!=height||!mime.equals(info.outMimeType))
+    throw new AssertionError("Image "+info.outWidth+"x"+info.outHeight+" "+info.outMimeType+" expected "+width+"x"+height+" "+mime);
   }
   void pages(File pdf,int n)throws Exception{
    try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(pdf,ParcelFileDescriptor.MODE_READ_ONLY);
@@ -211,6 +225,20 @@ public final class Smoke extends Instrumentation {
    rotated.recycle();
    verifyImage(export(3,a,b),1080,1620,"image/png");
    verifyImage(exportWith(3,1,1,0,a,b),1920,720,"image/png");
+   // A phone picture just above the chosen long edge must not be halved.
+   File large=new File(dir,"wide.png");
+   Bitmap wide=Bitmap.createBitmap(2520,1260,Bitmap.Config.ARGB_8888);
+   wide.eraseColor(Color.BLUE);
+   try(FileOutputStream os=new FileOutputStream(large)){check(wide.compress(Bitmap.CompressFormat.PNG,100,os));}
+   finally{wide.recycle();}
+   verifyImage(exportWith(4,0,0,1,large),1024,2048,"image/jpeg");
+   verifyImage(exportWith(5,0,1,0,large),1280,640,"image/png");
+   verifyImage(exportWith(6,0,2,0,large),720,360,"image/webp");
+   File portrait=export(4,large);
+   android.media.ExifInterface exif=new android.media.ExifInterface(portrait.getPath());
+   exif.setAttribute(android.media.ExifInterface.TAG_ORIENTATION,"6");exif.saveAttributes();
+   verifyImage(exportWith(5,0,1,0,portrait),640,1280,"image/png");
+   verifyImage(exportWith(5,0,2,1,portrait),720,360,"image/png");
    check(count(Files.readAllBytes(export(2,a,b).toPath()))==2);
    File book=export(1,a,b);pages(book,2);
    check(count(Files.readAllBytes(exportWith(10,0,2,0,book).toPath()))==2);
@@ -231,6 +259,26 @@ public final class Smoke extends Instrumentation {
     Documents.xmlEntry(z,"content.xml","<text:p xmlns:text=\"urn:test\">ODT<text:tab/>正文</text:p>");
    }
    check(read(export(14,ppt)).trim().equals("Slide 2\n\nSlide 10"));
+   // Reordering slides changes the presentation list, not each slide's filename.
+   try(ZipOutputStream z=new ZipOutputStream(new FileOutputStream(ppt))){
+    for(int i:new int[]{2,6,10})Documents.xmlEntry(z,"ppt/slides/slide"+i+".xml","<a:p xmlns:a=\"urn:test\"><a:t>Slide "+i+"</a:t></a:p>");
+    String rel="http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    Documents.xmlEntry(z,"ppt/presentation.xml","<p:presentation xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:r=\""+rel+"\"><p:sldIdLst>"+
+     "<p:sldId id=\"257\" r:id=\"rId3\"/><p:sldId id=\"256\" r:id=\"rId2\"/></p:sldIdLst></p:presentation>");
+    Documents.xmlEntry(z,"ppt/_rels/presentation.xml.rels","<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"+
+     "<Relationship Id=\"rId2\" Type=\""+rel+"/slide\" Target=\"slides/slide2.xml\"/>"+
+     "<Relationship Id=\"rId3\" Type=\""+rel+"/slide\" Target=\"/ppt/slides/slide10.xml\"/></Relationships>");
+   }
+   String ordered=read(export(14,ppt)).trim();
+   if(!ordered.equals("Slide 10\n\nSlide 2"))throw new AssertionError("Unexpected slide order: "+ordered);
+   pages(export(15,ppt),1);
+   try(ZipOutputStream z=new ZipOutputStream(new FileOutputStream(ppt))){
+    Documents.xmlEntry(z,"ppt/presentation.xml","<p:presentation xmlns:p=\"urn:test\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><p:sldIdLst><p:sldId r:id=\"rId4\"/></p:sldIdLst></p:presentation>");
+    Documents.xmlEntry(z,"ppt/slides/slide1.xml","<a:p xmlns:a=\"urn:test\"><a:t>Outside presentation</a:t></a:p>");
+   }
+   try(InputStream input=new FileInputStream(ppt)){
+    Documents.office(input);throw new AssertionError("Missing slide accepted");
+   }catch(Documents.InputError expected){check(expected.getMessage().contains("PPTX"));}
    check(read(export(14,odt)).trim().equals("ODT\t正文"));
    String csv="标题,\"b,c\",1\r\n第一行,\"line1\nline2\",42\r\n";
    File source=text("table.csv",csv),tsv=export(20,source);
