@@ -63,5 +63,9 @@ public class MainActivity extends Activity {
   super.onSaveInstanceState(state);
   merge.save(state);
  }
+ protected void onDestroy(){
+  if(merge!=null)merge.detach();
+  super.onDestroy();
+ }
  public void onBackPressed(){view.evaluateJavascript("window.qzBack && window.qzBack()",r->{if(!"true".equals(r))finish();});}
 }

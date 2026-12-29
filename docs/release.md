@@ -1,8 +1,17 @@
-# 轻转 1.0.0 · Android 正式版
+# 轻转 1.0.1 · Android
 
-下载 **Qingzhuan-1.0.0.apk**。支持 Android 8.0 及以上，完整界面需要较新的 Android System WebView。应用在手机上处理文件，无需账号，不申请联网权限。
+安装包为 **Qingzhuan-1.0.1.apk**。支持 Android 8.0 及以上，完整界面需要较新的 Android System WebView。应用在手机上处理文件，无需账号，不申请联网权限。
+
+**已有 1.0.0 的用户**　可以用相同发布证书签名的 1.0.1 直接更新。请保留旧版应用数据，避免在更新前卸载。
 
 **从 0.7.0 预览版迁移**　正式版使用独立的应用 ID `app.qingzhuan` 和长期发布签名，安装后两个图标可共存。原来的文件留在原保存位置。记录、模板、参数和已授予的访问权限不会自动迁移。请先用文件管理器确认已有文件，再决定是否保留预览版。
+
+## 本次改进
+
+- 降低旧版 WebView 的绘制开销，读取多份文件名时可以取消等待。
+- 按长边上限等比缩小大图。PDF 转图片单独记忆长边，单图与批量仍共用图片模板。
+- 按演示文稿中的页序导出 PPTX 正文，避免把清单外的页面混入结果。
+- 导出详情和记录统一显示文件大小。若遇授权失效、空间不足或写入长度异常，会提示原因。临时结果仍有效时可以另存。
 
 ## 可以做什么
 
@@ -14,10 +23,12 @@
 
 ## 使用前请留意
 
+保存前会核对临时结果大小。能读取完整文件的实际长度时，写入后还会校验字节数。部分云盘只提供数据流，请在相应服务确认同步状态。保存中断后，先检查所选目录中是否有不完整的文件。
+
 请保留原件、使用新的文件名并保持应用在前台。大图会降采样，PDF 合并后失去文字搜索与链接。Office 文档提取不还原原版式。文本或正文 XML 合计最多 8 MiB，CSV/TSV 和二维 JSON 表格最多 30 万个字段。不同设备解码能力和云盘行为有差异。实验室使用示例文件，不能生成真实输出。当前没有 OCR、任意格式转码或后台断点续转。
 
 ## 下载核对
 
-APK 与源码的 SHA-256 见附件 `SHA256SUMS.txt`。Windows 可运行 `Get-FileHash .\Qingzhuan-1.0.0.apk -Algorithm SHA256`。发布证书 SHA-256 为 `01c099a67eb22ce534ce74b68d59404594c9ff2ea1244f1f982d5dbeabc54bb2`。
+APK 与源码的 SHA-256 见附件 `SHA256SUMS.txt`。Windows 可运行 `Get-FileHash .\Qingzhuan-1.0.1.apk -Algorithm SHA256`。发布证书 SHA-256 为 `01c099a67eb22ce534ce74b68d59404594c9ff2ea1244f1f982d5dbeabc54bb2`。
 
-[功能与限制](https://github.com/nacho-shiro/Qingzhuan/blob/v1.0.0/README.md) · [隐私说明](https://github.com/nacho-shiro/Qingzhuan/blob/v1.0.0/PRIVACY.md) · [测试记录](https://github.com/nacho-shiro/Qingzhuan/blob/v1.0.0/RELEASE-CHECKLIST.md) · [反馈问题](https://github.com/nacho-shiro/Qingzhuan/issues)
+[功能与限制](../README.md) · [隐私说明](../PRIVACY.md) · [测试记录](../RELEASE-CHECKLIST.md) · [反馈问题](https://github.com/nacho-shiro/Qingzhuan/issues)

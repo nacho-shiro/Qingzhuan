@@ -13,6 +13,15 @@ manifest = ET.parse('AndroidManifest.xml').getroot()
 android = '{http://schemas.android.com/apk/res/android}'
 assert manifest.attrib['package'] == 'app.qingzhuan'
 version = manifest.attrib[android+'versionName']
+version_code = manifest.attrib[android+'versionCode']
+assert version_code.isdecimal() and int(version_code)>0
+assert Path('CHANGELOG.md').read_text(encoding='utf8').splitlines()[0]=='# '+version
+assert '轻转 '+version+' 数据处理说明' in Path('PRIVACY.md').read_text(encoding='utf8')
+assert f'版本号 {version}，versionCode {version_code}，' in Path('RELEASE-CHECKLIST.md').read_text(encoding='utf8')
+release=Path('docs/release.md').read_text(encoding='utf8')
+assert release.startswith('# 轻转 '+version+' · Android')
+assert f'Qingzhuan-{version}.apk' in release
+assert '轻转 '+version+' · Android' in Path('assets/index.html').read_text(encoding='utf8')
 assert not any(element.tag.startswith('uses-permission') for element in manifest)
 assert not manifest.findall('instrumentation')
 assert manifest.find('application').attrib.get(android+'debuggable','false') == 'false'

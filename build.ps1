@@ -72,5 +72,10 @@ else {
 CheckBuild
 $details=& "$bt/aapt.exe" dump badging $apk
 CheckBuild
+# Check the actual binary manifest in every variant before it leaves the builder.
+$expected=([xml]$xml).DocumentElement
+$ns='http://schemas.android.com/apk/res/android'
+$identity="package: name='$($expected.GetAttribute('package'))' versionCode='$($expected.GetAttribute('versionCode',$ns))' versionName='$($expected.GetAttribute('versionName',$ns))'"
+if(!$details[0].StartsWith($identity,[StringComparison]::Ordinal)){throw 'APK package name or version differs from the build manifest.'}
 $details | Select-Object -First 8
 Write-Output "Built $apk"

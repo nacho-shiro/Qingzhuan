@@ -12,6 +12,8 @@ import android.provider.OpenableColumns;
 import android.webkit.WebView;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import android.media.MediaExtractor;
 import java.io.*;
 import java.util.zip.*;
@@ -32,9 +34,17 @@ public final class Smoke extends Instrumentation {
  // This provider only exists in the QA build. No user files, storage permissions
  // or external file managers are required for the end-to-end save test.
  public static final class Fixture extends ContentProvider {
+  static final AtomicBoolean queriedOnMain=new AtomicBoolean();
+  static final CountDownLatch started=new CountDownLatch(1),release=new CountDownLatch(1);
+  static final ArrayBlockingQueue<Integer> pipeByte=new ArrayBlockingQueue<>(1);
   public boolean onCreate(){return true;}
   public String getType(Uri uri){return "image/png";}
   public Cursor query(Uri uri,String[] projection,String selection,String[] args,String sort){
+   if(android.os.Looper.myLooper()==android.os.Looper.getMainLooper())queriedOnMain.set(true);
+   if("slow.png".equals(uri.getLastPathSegment())){
+    started.countDown();
+    try{release.await(6,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+   }
    MatrixCursor rows=new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME});
    rows.addRow(new Object[]{uri.getLastPathSegment()});return rows;
   }
@@ -43,6 +53,23 @@ public final class Smoke extends Instrumentation {
   public int update(Uri u,ContentValues v,String s,String[] a){return 0;}
   public ParcelFileDescriptor openFile(Uri u,String mode)throws FileNotFoundException{
    String file=u.getLastPathSegment();
+   if("denied.png".equals(file))throw new SecurityException("Write grant withdrawn");
+   if("append.png".equals(file)){
+    // Provider ignores the requested truncate flag on a nonempty file.
+    return ParcelFileDescriptor.open(new File(getContext().getCacheDir(),file),
+     ParcelFileDescriptor.MODE_WRITE_ONLY|ParcelFileDescriptor.MODE_APPEND);
+   }
+   if("pipe.png".equals(file)){
+    try{
+     ParcelFileDescriptor[] pipe=ParcelFileDescriptor.createPipe();
+     new Thread(()->{
+      try(InputStream stream=new ParcelFileDescriptor.AutoCloseInputStream(pipe[0])){
+       int first=stream.read();pipeByte.offer(stream.read()==-1?first:-2);
+      }catch(IOException e){pipeByte.offer(-3);}
+     }).start();
+     return pipe[1];
+    }catch(IOException e){throw new FileNotFoundException(e.getMessage());}
+   }
    if(!Arrays.asList("source.png","out.png").contains(file))throw new FileNotFoundException();
    return ParcelFileDescriptor.open(new File(getContext().getCacheDir(),file),ParcelFileDescriptor.parseMode(mode));
   }
@@ -62,18 +89,26 @@ public final class Smoke extends Instrumentation {
  }
  void roundTrip(MainActivity a,File input)throws Exception{
   File source=new File(a.getCacheDir(),"source.png"),dest=new File(a.getCacheDir(),"out.png");
+  File append=new File(a.getCacheDir(),"append.png");Files.write(append.toPath(),new byte[]{1});
+  SharedPreferences store=a.getSharedPreferences("outputs",0);
   Uri root=Uri.parse("content://app.qingzhuan.qa.fixture/");
   Uri from=Uri.withAppendedPath(root,"source.png"),to=Uri.withAppendedPath(root,"out.png");
   LocalMerge task=a.merge;
   try(InputStream in=new FileInputStream(input);OutputStream out=new FileOutputStream(source)){task.copy(in,out);}
-  AtomicBoolean picked=new AtomicBoolean(),saved=new AtomicBoolean(),back=new AtomicBoolean();
+  AtomicBoolean picked=new AtomicBoolean(),saved=new AtomicBoolean();
+  AtomicInteger choices=new AtomicInteger();
   ActivityMonitor picker=new ActivityMonitor(){
    @Override public ActivityResult onStartActivity(Intent intent){
     if(Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())){
      picked.set(true);return new ActivityResult(Activity.RESULT_OK,new Intent().setData(from));
     }
     if(Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())){
-     if(!back.getAndSet(true))return new ActivityResult(Activity.RESULT_CANCELED,null);
+     switch(choices.incrementAndGet()){
+      case 1:return new ActivityResult(Activity.RESULT_CANCELED,null);
+      case 2:return new ActivityResult(Activity.RESULT_OK,new Intent().setData(from));
+      case 3:return new ActivityResult(Activity.RESULT_OK,new Intent().setData(Uri.withAppendedPath(root,"denied.png")));
+      case 4:return new ActivityResult(Activity.RESULT_OK,new Intent().setData(Uri.withAppendedPath(root,"append.png")));
+     }
      saved.set(true);return new ActivityResult(Activity.RESULT_OK,new Intent().setData(to));
     }
     return null;
@@ -90,16 +125,29 @@ public final class Smoke extends Instrumentation {
    check(picked.get()&&task.details().contains("60 × 80"));
    check(!dest.exists());
    File ready=task.pending;
-   AlertDialog first=task.reviewDialog;
-   runOnMainSync(()->first.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
-   await(()->back.get()&&task.reviewDialog!=null&&task.reviewDialog!=first&&task.reviewDialog.isShowing(),"save cancellation lost export preview");
-   check(!dest.exists()&&task.pending.equals(ready)&&ready.length()>0);
-   runOnMainSync(()->task.reviewDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
+   for(int n=1;n<=2;n++){
+    AlertDialog first=task.reviewDialog;
+    runOnMainSync(()->first.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
+    await(()->task.reviewDialog!=null&&task.reviewDialog!=first&&task.reviewDialog.isShowing(),"cancel or source destination lost review");
+    check(choices.get()==n&&!dest.exists()&&task.pending.equals(ready)&&task.hasResult());
+   }
+   check(Arrays.equals(Files.readAllBytes(input.toPath()),Files.readAllBytes(source.toPath())));
+   for(String reason:new String[]{"授权","大小"}){
+    AlertDialog dialog=task.retryDialog!=null?task.retryDialog:task.reviewDialog;
+    runOnMainSync(()->dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
+    await(()->task.stage==LocalMerge.Stage.RETRY&&task.retryDialog!=null&&task.retryDialog!=dialog&&task.retryDialog.isShowing(),"save error lost retry: "+reason);
+    runOnMainSync(()->{
+     android.widget.TextView message=task.retryDialog.findViewById(android.R.id.message);
+     check(message!=null&&message.getText().toString().contains(reason));
+    });
+    check(!dest.exists()&&task.pending.equals(ready)&&task.hasResult()&&store.getString("items","[]").equals("[]"));
+   }
+   check(append.length()==ready.length()+1);
+   runOnMainSync(()->task.retryDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick());
    await(()->!task.busy&&task.mode==-1,"save did not finish");
-   check(saved.get()&&dest.isFile()&&task.pending==null);
+   check(choices.get()==5&&saved.get()&&dest.isFile()&&task.pending==null&&!Fixture.queriedOnMain.get());
    Bitmap out=BitmapFactory.decodeFile(dest.getPath());
    check(out!=null&&out.getWidth()==60&&out.getHeight()==80);out.recycle();
-   SharedPreferences store=a.getSharedPreferences("outputs",0);
    check(store.getString("items","").contains("out.png")&&!ready.exists());
    runOnMainSync(()->task.outputs.forget(0));
    check("[]".equals(store.getString("items",""))&&dest.isFile());
@@ -111,13 +159,64 @@ public final class Smoke extends Instrumentation {
    check("[]".equals(store.getString("items",""))&&dest.isFile());
    task.pending=File.createTempFile("merge-",".tmp",a.getCacheDir());
    try(FileOutputStream stream=new FileOutputStream(task.pending)){stream.write(1);}
+   task.markReady();
    try{task.saveResult(Uri.withAppendedPath(root,"missing.png"));throw new AssertionError("save error ignored");}
    catch(FileNotFoundException expected){check(task.pending.length()==1);}
+   task.saveResult(Uri.withAppendedPath(root,"pipe.png"));
+   check(Integer.valueOf(1).equals(Fixture.pipeByte.poll(5,TimeUnit.SECONDS)));
+   Files.write(task.pending.toPath(),new byte[]{1,2});
+   try{task.saveResult(to);throw new AssertionError("modified cache accepted");}
+   catch(LocalMerge.SizeMismatch expected){check(dest.isFile()&&dest.length()>2);}
    task.clear();
   }finally{
-   removeMonitor(picker);source.delete();dest.delete();
+   removeMonitor(picker);source.delete();dest.delete();append.delete();
    a.getSharedPreferences("outputs",0).edit().clear().commit();
   }
+ }
+ void storageAndNames(MainActivity a,File image)throws Exception{
+  long reserve=16L*1024*1024;
+  new LocalMerge(a,()->reserve).report(0,0);
+  try{new LocalMerge(a,()->reserve-1).report(0,0);throw new AssertionError("low cache space accepted");}
+  catch(LocalMerge.StorageFull expected){}
+  IOException full=new IOException(new android.system.ErrnoException("write",android.system.OsConstants.ENOSPC));
+  check(LocalMerge.saveProblem(full).contains("空间不足"));
+  AtomicLong space=new AtomicLong(reserve-1);
+  LocalMerge low=new LocalMerge(a,space::get);
+  low.mode=5;low.files.add(Uri.fromFile(image));
+  runOnMainSync(()->low.work(null));
+  await(()->low.stage==LocalMerge.Stage.FAILED&&low.retryDialog!=null&&low.retryDialog.isShowing(),"storage failure missing");
+  check(low.pending==null);
+  runOnMainSync(()->{
+   android.widget.TextView error=low.retryDialog.findViewById(android.R.id.message);
+   check(error.getText().toString().contains("空间不足"));
+   space.set(reserve*2);
+   low.retryDialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+  });
+  await(()->low.hasResult()&&low.reviewDialog!=null&&low.reviewDialog.isShowing(),"space recovery could not retry");
+  File recovered=low.pending;
+  runOnMainSync(()->low.reviewDialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick());
+  await(()->low.stage==LocalMerge.Stage.IDLE&&!recovered.exists(),"recovered cache not cleared");
+  LocalMerge sort=new LocalMerge(a);
+  sort.mode=7;sort.stage=LocalMerge.Stage.ORDER;
+  sort.files.add(Uri.parse("content://app.qingzhuan.qa.fixture/slow.png"));
+  Bundle state=new Bundle();sort.save(state);
+  LocalMerge restored=new LocalMerge(a);
+  try{
+   runOnMainSync(()->{restored.restore(state);restored.resumeTask();});
+   check(Fixture.started.await(5,TimeUnit.SECONDS)&&!Fixture.queriedOnMain.get());
+   runOnMainSync(()->restored.progress.cancel());
+   await(()->restored.stage==LocalMerge.Stage.IDLE&&restored.files.isEmpty(),"slow metadata read did not cancel");
+  }finally{Fixture.release.countDown();}
+  LocalMerge resumed=new LocalMerge(a);
+  sort.files.clear();
+  sort.files.add(Uri.parse("content://app.qingzhuan.qa.fixture/out.png"));
+  sort.files.add(Uri.parse("content://app.qingzhuan.qa.fixture/source.png"));
+  Bundle ordered=new Bundle();sort.save(ordered);
+  runOnMainSync(()->{resumed.restore(ordered);resumed.resumeTask();});
+  await(()->resumed.orderDialog!=null&&resumed.orderDialog.isShowing(),"missing restored file order");
+  check(resumed.labels.equals(Arrays.asList("out.png","source.png"))&&!Fixture.queriedOnMain.get());
+  runOnMainSync(()->resumed.orderDialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick());
+  await(()->resumed.stage==LocalMerge.Stage.IDLE&&resumed.files.isEmpty(),"order cancelled but not cleared");
  }
  void testWebView(MainActivity a)throws Exception{
   android.view.ViewGroup container=a.findViewById(android.R.id.content);
@@ -336,6 +435,7 @@ public final class Smoke extends Instrumentation {
     try(FileOutputStream os=new FileOutputStream(f)){check(b.compress(Bitmap.CompressFormat.PNG,100,os));}
     m.files.add(Uri.fromFile(f));m.labels.add(f.getName());
    }
+   storageAndNames((MainActivity)a,new File(dir,"0.png"));
    roundTrip((MainActivity)a,new File(dir,"0.png"));
    Exports suite=new Exports(dir,m);
    suite.images(new File(dir,"0.png"),new File(dir,"1.png"));
@@ -350,15 +450,18 @@ public final class Smoke extends Instrumentation {
     m.stage=LocalMerge.Stage.PROCESSING;
     Bundle interrupted=new Bundle();m.save(interrupted);
     check(!interrupted.containsKey("ready"));
-    m.stage=LocalMerge.Stage.REVIEW;
+    m.markReady();m.stage=LocalMerge.Stage.REVIEW;
     Bundle state=new Bundle();m.save(state);
     LocalMerge restored=new LocalMerge(a);restored.restore(state);
     check(restored.stage==LocalMerge.Stage.REVIEW&&restored.busy&&restored.pending.equals(m.pending)&&restored.mode==4&&restored.extra==2&&restored.files.size()==2);
+    Files.write(m.pending.toPath(),new byte[]{2,3});
+    LocalMerge stale=new LocalMerge(a);stale.restore(state);
+    check(stale.pending==null&&!restored.hasResult());
     restored.clear();check(!m.pending.exists());
    }finally{m.clear();}
    m.cancelled=true;
    try{m.report(0,0);throw new AssertionError("cancel ignored");}catch(InterruptedIOException expected){}
-   result.putString("tests","PASS 28-exports save-back delete-records images batch stitch pdf pages zip text audio video restore cancel docx csv pdfmerge wav concat provider-save save-error webview malformed-input");status=Activity.RESULT_OK;
+   result.putString("tests","PASS 28-exports save-back delete-records images batch stitch pdf pages zip text audio video restore cancel docx csv pdfmerge wav concat provider-save save-error webview malformed-input low-cache storage-retry cancel-metadata restore-order source-protection revoked-grant size-mismatch save-as pipe-output stale-cache");status=Activity.RESULT_OK;
   }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));}
   finally{File[] children=dir.listFiles();if(children!=null)for(File f:children)f.delete();dir.delete();finish(status,result);}
  }

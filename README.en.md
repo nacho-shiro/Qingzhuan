@@ -8,6 +8,8 @@ Offline file tools for Android 8.0 and later with a Chinese interface. Use an up
 
 The stable app ID is `app.qingzhuan`. The preview stays installed separately. Its files remain in their original folders. Settings, history, templates and document permissions are not migrated.
 
+You can cancel while batch file names load. Before saving, the app checks that the temporary output still has the reviewed length. It also checks the written length for whole files when the provider exposes it. If a save fails, check the destination for a partial file and use Save As while the temporary result is available. Confirm remote sync in your storage service.
+
 - Static image conversion to JPEG, PNG or WebP with reusable presets, rotation, mirroring and filters. Large images are downsampled. Batch output uses ZIP.
 - Image stitching and PDF creation, rasterized PDF merging and PDF pages to PNG in ZIP. No encrypted PDF support. PDF merging loses selectable text and links.
 - DOCX, PPTX or ODT body text to TXT or reflowed PDF. TXT to basic DOCX or PDF. CSV, TSV, two-dimensional JSON, SRT and VTT tools. The text or extracted body XML limit is 8 MiB. Tables support up to 300,000 fields.
