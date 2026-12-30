@@ -293,7 +293,8 @@ final class MediaExport {
   if(opt.endMs!=0)a.plus("-t",seconds(opt.endMs-opt.startMs));
   a.plus("-i",file.getAbsolutePath());
  }
- private void encodeOptions(Args a,File out,boolean withAudio,Probe in){
+ private void encode(Args a,File out,boolean withAudio,Probe in,long ms)throws Exception{
+  boolean hevc=opt.codec.equals("hevc"),rewrap=hevc&&opt.is("mkv");
   a.plus("-map_metadata","-1","-map_metadata:s","-1","-map_chapters","-1","-sn","-dn");
   if(opt.video){
    a.plus("-c:v",opt.videoEncoder(),"-threads:v","2");
@@ -302,9 +303,11 @@ final class MediaExport {
     else a.plus("-plays",Integer.toString(opt.loop));
    }else{
     a.plus("-pix_fmt","yuv420p","-b:v",opt.vRate+"k","-g",Integer.toString(opt.fps==0?60:opt.fps*2));
-    if(opt.codec.equals("hevc")){
-     a.plus("-kvazaar-params","preset=ultrafast:threads=2");
-     if(opt.is("mp4","mov"))a.plus("-tag:v","hvc1");
+    if(hevc){
+     // Kvazaar can produce an inconsistent PPS before the first frame has
+     // initialized its QP state. MOV/MP4 can obtain the parameter sets from
+     // that first encoded frame instead. Its options use commas as separators.
+     a.plus("-kvazaar-params","preset=ultrafast,threads=2,gop=0","-flags:v","-global_header","-tag:v","hvc1");
     }
     if(opt.codec.startsWith("vp"))a.plus("-deadline","realtime","-cpu-used","5");
     if(opt.codec.equals("vp9"))a.plus("-colorspace:v","bt709","-color_range:v","tv","-profile:v","0");
@@ -322,10 +325,38 @@ final class MediaExport {
    a.plus("-ac",Integer.toString(count));
   }else a.plus("-an");
   if(opt.fastStart&&opt.is("mp4","mov","m4a","alac"))a.plus("-movflags","+faststart");
-  a.plus("-f",opt.muxer(),out.getAbsolutePath());
+  // Matroska needs the codec data up front. Reuse the first frame's
+  // headers without transcoding the tracks a second time.
+  File encoded=rewrap?temporary():out;
+  try{
+   a.plus("-f",rewrap?"mp4":opt.muxer(),encoded.getAbsolutePath());
+   if(hevc){
+    status("正在启动 H.265 编码…",true);
+    HevcEncoder.run(owner.host,a.array(),position->{
+     if(position<0){owner.report(0,0);return;}
+     String done=ms>0?Math.min(99,Math.round(100.0*position/ms))+"%":clock(position);
+     status("正在编码 "+done+" · H.265",false);
+    });
+   }else execute(a,ms);
+   if(rewrap){
+    Args wrap=base().plus("-protocol_whitelist","file","-format_whitelist","mov,mp4,m4a,3gp,3g2,mj2",
+       "-i",encoded.getAbsolutePath(),"-map","0:v:0");
+    if(withAudio)wrap.plus("-map","0:a:0");
+    wrap.plus("-map_metadata","-1","-map_metadata:s","-1","-c","copy","-f","matroska",out.getAbsolutePath());
+    execute(wrap,ms);
+   }
+  }finally{if(rewrap)encoded.delete();}
  }
  private Probe verify(File file,boolean withAudio)throws Exception{
   if(!file.isFile()||file.length()==0)throw new Problem("未生成有效输出，请检查截取区间。");
+  if(opt.codec.equals("hevc")){
+   // New decoders may continue after rejecting a malformed PPS. Validate
+   // the stored headers independently before offering the result for export.
+   Args scan=base().plus("-protocol_whitelist","file","-format_whitelist",FORMATS,
+     "-i",file.getAbsolutePath(),"-map","0:v:0","-c:v","copy","-bsf:v","trace_headers",
+     "-frames:v","1","-f","null","-");
+   execute(scan,1,true);
+  }
   Args play=base().plus("-abort_on","empty_output","-threads","2","-protocol_whitelist","file",
     "-format_whitelist",FORMATS+",gif,apng","-i",file.getAbsolutePath());
   if(opt.video)play.plus("-map","0:v:0");
@@ -371,8 +402,7 @@ final class MediaExport {
     List<String> af=audioFilters(ms,false);
     if(!af.isEmpty())a.plus("-af",joinFilters(af));
    }
-   encodeOptions(a,out,withAudio,in);
-   execute(a,ms);
+   encode(a,out,withAudio,in,ms);
    Probe after=verify(out,withAudio);
    String summary=after.report();
    if(opt.video&&opt.sound&&!withAudio)summary+="\n原片无音轨，输出为无声视频。";
@@ -444,8 +474,7 @@ final class MediaExport {
   args.plus("-filter_complex",filters.toString());
   if(opt.video)args.plus("-map","[vo]");
   if(audio)args.plus("-map","[ao]");
-  encodeOptions(args,output,audio,inputs.get(0));
-  execute(args,ms);
+  encode(args,output,audio,inputs.get(0),ms);
   Probe p=verify(output,audio);
   if(p.length>0&&Math.abs(p.length-ms)>Math.max(450,n*90L))throw new Problem("合并时长与素材不符，请检查各片段时间码。");
   String msg=p.report()+"\n合并片段："+n+" 份";

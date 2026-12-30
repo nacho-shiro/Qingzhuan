@@ -30,6 +30,9 @@ assert not any(element.tag.startswith('uses-permission') for element in manifest
 assert not manifest.findall('instrumentation')
 assert manifest.find('application').attrib.get(android+'debuggable','false') == 'false'
 assert manifest.find('application').attrib[android+'extractNativeLibs'] == 'true'
+worker, = manifest.findall('application/service')
+assert worker.attrib[android+'name'] == 'app.qingzhuan.HevcEncoder'
+assert worker.attrib[android+'process'] == ':hevc' and worker.attrib[android+'exported'] == 'false'
 with ZipFile(args.apk) as package:
     assert not package.testzip()
     names = set(package.namelist())
@@ -47,7 +50,7 @@ with ZipFile(args.apk) as package:
     assert package.read('assets/index.html') == Path('assets/index.html').read_bytes()
     dex = package.read('classes.dex')
     assert b'Lapp/qingzhuan/MainActivity;' in dex
-    for component in (b'MediaExport', b'MediaOptions', b'MediaPreview'):
+    for component in (b'MediaExport', b'MediaOptions', b'MediaPreview', b'HevcEncoder'):
         assert b'Lapp/qingzhuan/'+component+b';' in dex
     assert b'Lapp/qingzhuan/Smoke' not in dex and b'Lapp/qingzhuan/MediaSmoke' not in dex
     assert b'app.qingzhuan.qa.fixture' not in dex

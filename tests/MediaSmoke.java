@@ -37,7 +37,8 @@ final class MediaSmoke {
   try{new MediaOptions(mode,settings);throw new AssertionError("Bad parameters accepted "+settings);}
   catch(JSONException expected){}
  }
- private void archive(File file,int count,boolean video)throws Exception{
+ private void archive(File file,int count,String codec)throws Exception{
+  boolean video=!codec.equals("flac");
   try(ZipInputStream in=new ZipInputStream(new FileInputStream(file))){
    for(int i=1;i<=count;i++){
     ZipEntry entry=in.getNextEntry();
@@ -45,11 +46,21 @@ final class MediaSmoke {
     File item=new File(suite.dir,"item-"+entry.getName());
     try(FileOutputStream os=new FileOutputStream(item)){m.copy(in,os);}
     MediaExport.Probe p=probe(item);
-    check(video?p.videoCodec().equals("h264"):p.audioCodec().equals("flac"));
+    check((video?p.videoCodec():p.audioCodec()).equals(codec));
     in.closeEntry();
    }
    check(in.getNextEntry()==null);
   }
+ }
+ private void cancelHevc(File moving)throws Exception{
+  // Pace the synthetic input to keep the encoder busy until the cancellation.
+  String[] args={"-hide_banner","-loglevel","error","-nostdin","-re","-protocol_whitelist","file",
+     "-i",moving.getAbsolutePath(),"-an","-c:v","libkvazaar","-b:v","600k","-f","null","-"};
+  int[] steps={0};
+  try{
+   HevcEncoder.run(m.host,args,time->{if(time>=0&&++steps[0]==2)throw new InterruptedIOException();});
+   throw new AssertionError("HEVC cancellation was ignored");
+  }catch(InterruptedIOException expected){check(steps[0]==2);}
  }
  void run(File video,File moving)throws Exception{
   validate("{\"format\":\"mp4\"}",AUDIO);
@@ -92,8 +103,14 @@ final class MediaSmoke {
   File part=export(AUDIO,"{\"format\":\"wav\",\"sample\":16000,\"channels\":1,\"startMs\":100,\"endMs\":850,\"volume\":65,\"fadeIn\":100,\"fadeOut\":150,\"speed\":125}",video);
   MediaExport.Probe section=probe(part);
   check(section.hz()==16000&&section.channels()==1&&Math.abs(section.length-600)<80);
-  archive(sample("audio.zip",export(AUDIO_BATCH,"{\"format\":\"flac\"}",video,first)),2,false);
-  archive(sample("video.zip",export(VIDEO_BATCH,"{\"format\":\"mp4\",\"fps\":24}",video,second)),2,true);
+  archive(sample("audio.zip",export(AUDIO_BATCH,"{\"format\":\"flac\"}",video,first)),2,"flac");
+  archive(sample("video.zip",export(VIDEO_BATCH,"{\"format\":\"mp4\",\"fps\":24}",video,second)),2,"h264");
+  cancelHevc(moving);
+  File batch=export(VIDEO_BATCH,"{\"format\":\"mp4\",\"codec\":\"hevc\",\"fps\":24,\"vRate\":500}",video,second);
+  archive(sample("hevc.zip",batch),2,"hevc");
+  File joinedHevc=export(JOIN_VIDEO,"{\"format\":\"mkv\",\"codec\":\"hevc\",\"edge\":320,\"fps\":24,\"canvas\":1,\"vRate\":500}",video,second);
+  MediaExport.Probe merged=probe(sample("combined-hevc.mkv",joinedHevc));
+  check(merged.width()==184&&merged.height()==320&&merged.audios==1&&m.mediaSummary.contains("静音"));
   MediaExport.Probe joinedAudio=probe(sample("combined.wav",export(JOIN_AUDIO,"{\"format\":\"wav\",\"channels\":1}",part,first)));
   check(joinedAudio.channels()==1&&joinedAudio.hz()==48000&&Math.abs(joinedAudio.length-1600)<165);
   File joined=export(JOIN_VIDEO,"{\"edge\":320,\"fps\":24,\"canvas\":1,\"vRate\":500}",video,second);
@@ -139,6 +156,15 @@ final class MediaSmoke {
   MediaExport.Probe p=probe(cut);
   check(p.width()==320&&p.height()==180&&Math.abs(p.frameRate()-20)<.6&&p.hz()==44100&&Math.abs(p.length-1000)<110);
   sample("edited.mp4",cut);
+  for(String fmt:new String[]{"mov","mkv","mp4"}){
+   String settings=new JSONObject().put("format",fmt).put("codec","hevc").put("vRate",900)
+     .put("fps",fmt.equals("mov")?0:24).put("sound",fmt.equals("mkv")?1:0).put("edge",320).toString();
+   File clip=export(VIDEO,settings,moving);
+   MediaExport.Probe info=probe(clip);
+   check(info.width()==320&&info.height()==184&&info.videoCodec().equals("hevc"));
+   check(info.audios==(fmt.equals("mkv")?1:0)&&Math.abs(info.length-2400)<170);
+   sample("moving-hevc."+fmt,clip);
+  }
   for(String fmt:new String[]{"aiff","alac","flac"}){
    File f=export(AUDIO,new JSONObject().put("format",fmt).put("depth",24).put("sample",96000).toString(),moving);
    check(probe(f).hz()==96000);

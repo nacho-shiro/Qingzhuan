@@ -9,6 +9,12 @@
 - The upstream notice is included verbatim. For this version use [the tagged build tree](https://github.com/ffmpegkit-maintained/ffmpeg/tree/469e560b89a9ba4cab357d2c306c676b0c611745) in place of the generic repository link in that notice. FFmpeg n8.1.3 in the FFmpeg and arthenica repositories resolves to [the same commit](https://github.com/FFmpeg/FFmpeg/commit/1041abdc962f4cc4f394aa8de9dc5236c0c3b9e7). The upstream tree includes its Android patches and configuration. See also [FFmpeg license information](https://ffmpeg.org/legal.html).
 - The media archive contains 35 source tarballs, the Java and Common source JARs for Smart Exception, individual checksums, the source index and notices. `media-sources.json` lists filenames, revisions, download URLs and expected SHA-256 values. Verify the contents in the extracted directory using `sha256sum -c SHA256SUMS.txt`. The Android SDK, NDK and other build tools are separate prerequisites.
 
+## HEVC encoding on Android
+
+Each Kvazaar job runs in a fresh, non-exported `:hevc` process under the same Android application UID. Only the main app manages document access. The worker uses the staged files and exits when the app unbinds. This avoids reusing process-wide synchronization objects that Kvazaar releases on encoder shutdown. In the supplied source see `src/encoder.c` and `src/rdo.c` for the lifetime of the RD sampling state.
+
+The muxer obtains HEVC parameter sets from the first encoded frame. This avoids generating a picture parameter set before Kvazaar initializes the frame's rate-control state. For Matroska output, the app uses a temporary MP4 and copies the encoded streams to MKV. The app checks the header and tests initial decoding before presenting the export. The QA suite also decodes complete HEVC outputs on a separate host.
+
 ## Native rebuild
 
 Unpack `sources/ffmpeg-kit-8.1.9.tar.gz` and follow the included BUILD.md and `.github/workflows/build-81-free-full.yml`. The upstream Linux workflow uses Android NDK r27c. Inside `android-8.1-lts` use the upstream source selection in `scripts/source.sh`. The corresponding component archives are in `sources/`. When supplying those sources locally, unpack each archive in its component directory with its leading directory stripped, keeping the upstream patch and configure steps.

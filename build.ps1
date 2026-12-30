@@ -23,7 +23,7 @@ $aligned="$work/aligned.apk"
 $resources="$work/res.zip"
 $assets='assets'
 $manifest="$work/AndroidManifest.xml"
-$sources=@('MainActivity.java','LocalMerge.java','MediaTools.java','Outputs.java','Documents.java','Streams.java','MediaOptions.java','MediaExport.java','MediaPreview.java')
+$sources=@('MainActivity.java','LocalMerge.java','MediaTools.java','Outputs.java','Documents.java','Streams.java','MediaOptions.java','MediaExport.java','MediaPreview.java','HevcEncoder.java')
 $apk='build/dev.apk'
 New-Item -ItemType Directory -Force .tools,$classes | Out-Null
 # Keep self-built and instrumented APKs separate from the official installation.
