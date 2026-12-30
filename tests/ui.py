@@ -2,6 +2,7 @@ from playwright.sync_api import sync_playwright
 from zipfile import ZipFile
 from pathlib import Path
 import argparse
+import json
 import re
 from urllib.parse import parse_qs, urlsplit
 args=argparse.ArgumentParser()
@@ -103,6 +104,74 @@ with sync_playwright() as p:
    c('back')
    assert '本地工具' in t.inner_text('main')
   assert seen==set(range(28))
+  def check_media(mode):
+   assert not t.locator('.localLaunch').count()
+   c('avReview')
+   fit()
+   params=launch()
+   assert params['mode']==[str(mode)]
+   media=json.loads(params['media'][0])
+   assert 'budget' not in media
+   c('back')
+   return media
+  c('home');c('videoConvert');capture('video')
+  c('choose:av-format')
+  cards=t.locator('.chooser[open] .choiceCard')
+  assert cards.count()==7 and 'Opus' in cards.nth(3).inner_text()
+  cards.nth(3).click()
+  pick('av-codec',1);pick('av-budget',8)
+  t.locator('#av-vRate').fill('2501')
+  c('avTab:1');pick('av-rotate',1);fit()
+  c('avTab:2');pick('av-track',1);fit()
+  c('avTab:3');t.locator('#av-startMs').fill('1.125')
+  t.locator('#av-endMs').fill('1')
+  c('avReview')
+  assert '必须晚于' in t.locator('.avError').inner_text()
+  t.locator('#av-endMs').fill('3.25')
+  movie=check_media(29)
+  assert movie['format']=='webm' and movie['codec']=='vp8' and movie['vRate']==2501
+  assert movie['track']==2 and movie['rotate']==90 and movie['sample']==48000
+  assert (movie['startMs'],movie['endMs'])==(1125,3250)
+  c('bulk');c('videoBatch')
+  assert check_media(31)==movie
+  pick('av-format',5);c('avTab:2')
+  t.locator('#av-endMs').fill('32')
+  c('avReview')
+  assert '600 帧' in t.locator('.avError').inner_text()
+  t.locator('#av-endMs').fill('8')
+  gif=check_media(31)
+  assert gif['format']=='gif' and gif['fps']==12
+  assert not {'sound','codec','aRate','track','vRate','volume','fadeOut'} & gif.keys()
+  c('home');c('audioConvert');capture('audio')
+  pick('av-format',4);c('avTab:1');pick('av-channels',1)
+  c('choose:av-aRate')
+  rates=t.locator('.chooser[open] .choiceCard')
+  assert '256 kbps' in rates.last.inner_text() and '320 kbps' not in rates.all_inner_texts()[-1]
+  rates.last.click()
+  assert check_media(28)['aRate']==256
+  c('avReset')
+  pick('av-format',2);pick('av-depth',1)
+  c('avTab:1');t.locator('#av-volume').fill('75')
+  c('avLibrary');t.locator('#avName').fill('原声 <样本>');c('avSave')
+  assert '原声 <样本>' in t.inner_text('main')
+  t.reload();c('bulk');c('audioBatch');c('avLibrary');c('avUse:0')
+  wave=check_media(30)
+  assert wave['format']=='wav' and wave['volume']==75 and wave['depth']==24
+  assert 'aRate' not in wave
+  c('avLibrary');c('avAsk:0');c('avKeep');c('avAsk:0');c('avDelete:0')
+  assert '原声 <样本>' not in t.inner_text('main')
+  c('back');c('home');c('audioConvert')
+  assert check_media(28)==wave
+  c('bulk');c('audioJoin')
+  single=check_media(32)
+  assert single['format']=='mp3' and 'startMs' not in single
+  c('bulk');c('videoJoin');c('avTab:1');pick('av-canvas',1)
+  c('avTab:2');pick('av-sound',1)
+  silent=check_media(33)
+  assert silent['canvas']==1 and silent['sound']==0
+  assert not {'aRate','volume','sample','endMs','fadeIn'} & silent.keys()
+  print(w,'PASS all 34 modes, media parameters and templates')
+  t.reload()
   c('toolbox');c('tools');c('edit:2:MOV');c('preview');c('go')
   c('saved')
   assert t.locator('.localLaunch').get_attribute('href')=='qingzhuan://records'

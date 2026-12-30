@@ -28,7 +28,7 @@ jobs:
         shell: pwsh
         run: |
           ./build.ps1 -Unsigned
-          python -m pip install imageio-ffmpeg
+          python -m pip install imageio-ffmpeg==0.6.0
           if ($LASTEXITCODE) {throw 'FFmpeg installation failed'}
           $ffmpeg=python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
           Copy-Item -LiteralPath $ffmpeg .tools/ffmpeg.exe
@@ -62,6 +62,9 @@ jobs:
       matrix:
         api: [26, 30, 35, 36]
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: qa-only
@@ -96,5 +99,15 @@ jobs:
           adb shell getprop sys.boot_completed | grep -q 1
           adb shell input keyevent 82
           adb install smoke.apk
-          timeout 180 adb shell am instrument -w app.qingzhuan.qa/app.qingzhuan.Smoke | tee smoke.log
-          grep -q 'tests=PASS' smoke.log
+          timeout 300 adb shell am instrument -w -e collect true app.qingzhuan.qa/app.qingzhuan.Smoke | tee smoke.log
+          grep -q 'tests=PASS 34-exports' smoke.log
+          adb pull /sdcard/Android/media/app.qingzhuan.qa/media-tests "$RUNNER_TEMP/media-tests"
+      - name: Decode exported files on the host
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/decoder"
+          source "$RUNNER_TEMP/decoder/bin/activate"
+          python -m pip install imageio-ffmpeg==0.6.0
+          decoder=$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')
+          python tests/verify_media.py "$RUNNER_TEMP/media-tests" --ffmpeg "$decoder"

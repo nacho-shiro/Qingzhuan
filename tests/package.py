@@ -1,9 +1,13 @@
 """Check release payload, provenance, production identity and test-code separation."""
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_DEFLATED
 import argparse
+import sys
 import subprocess
 import xml.etree.ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import media_deps as media
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--apk', required=True)
@@ -25,16 +29,28 @@ assert '轻转 '+version+' · Android' in Path('assets/index.html').read_text(en
 assert not any(element.tag.startswith('uses-permission') for element in manifest)
 assert not manifest.findall('instrumentation')
 assert manifest.find('application').attrib.get(android+'debuggable','false') == 'false'
+assert manifest.find('application').attrib[android+'extractNativeLibs'] == 'true'
 with ZipFile(args.apk) as package:
     assert not package.testzip()
     names = set(package.namelist())
     assert len(names) == len(package.infolist())
-    assert names == {'assets/index.html','classes.dex','resources.arsc',
-                     'res/drawable/icon.xml','AndroidManifest.xml'}, names
+    expected = {'assets/index.html','assets/media-notices.txt','classes.dex','resources.arsc',
+                'res/drawable/icon.xml','AndroidManifest.xml'} | media.NATIVE
+    assert names == expected, names ^ expected
+    with ZipFile(media.dependency(media.AAR)) as aar:
+        for name in sorted(media.NATIVE):
+            assert package.getinfo(name).compress_type == ZIP_DEFLATED, name
+            blob = package.read(name)
+            assert blob == aar.read('jni/' + name[4:]), name
+            media.verify_elf(blob, name.split('/')[1])
+        assert package.read('assets/media-notices.txt') == media.notices(aar)
     assert package.read('assets/index.html') == Path('assets/index.html').read_bytes()
     dex = package.read('classes.dex')
     assert b'Lapp/qingzhuan/MainActivity;' in dex
-    assert b'Lapp/qingzhuan/Smoke' not in dex and b'app.qingzhuan.qa.fixture' not in dex
+    for component in (b'MediaExport', b'MediaOptions', b'MediaPreview'):
+        assert b'Lapp/qingzhuan/'+component+b';' in dex
+    assert b'Lapp/qingzhuan/Smoke' not in dex and b'Lapp/qingzhuan/MediaSmoke' not in dex
+    assert b'app.qingzhuan.qa.fixture' not in dex
     print('APK payload OK',version)
 if args.source:
     with ZipFile(args.source) as source:

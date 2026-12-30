@@ -22,7 +22,8 @@ import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 
 public final class Smoke extends Instrumentation {
- public void onCreate(Bundle args){super.onCreate(args);start();}
+ private boolean collect;
+ public void onCreate(Bundle args){super.onCreate(args);collect=args!=null&&"true".equals(args.getString("collect"));start();}
  static void check(boolean ok){if(!ok)throw new AssertionError();}
  static int count(byte[] data)throws Exception{
   int n=0;
@@ -442,7 +443,20 @@ public final class Smoke extends Instrumentation {
    suite.documents();
    File video=new File(dir,"in.mp4");
    try(InputStream in=a.getAssets().open("fixture.mp4");FileOutputStream os=new FileOutputStream(video)){m.copy(in,os);}
-   suite.media(video);suite.complete();
+   suite.media(video);
+   File moving=new File(dir,"motion.mp4");
+   try(InputStream in=a.getAssets().open("motion.mp4");FileOutputStream os=new FileOutputStream(moving)){m.copy(in,os);}
+   File samples=null;
+   if(collect){
+    File[] locations=a.getExternalMediaDirs();
+    if(locations.length==0||locations[0]==null)throw new IOException("No QA media location");
+    samples=new File(locations[0],"media-tests");
+    if(!samples.mkdir())throw new IOException("QA media folder exists or is not writable");
+   }
+   new MediaSmoke(suite,samples).run(video,moving);
+   suite.complete();
+   m.clear();
+   for(int i=0;i<2;i++)m.files.add(Uri.fromFile(new File(dir,i+".png")));
    m.mode=4;m.option=1;m.extra=2;
    m.pending=File.createTempFile("merge-",".tmp",a.getCacheDir());
    try{
@@ -461,7 +475,7 @@ public final class Smoke extends Instrumentation {
    }finally{m.clear();}
    m.cancelled=true;
    try{m.report(0,0);throw new AssertionError("cancel ignored");}catch(InterruptedIOException expected){}
-   result.putString("tests","PASS 28-exports save-back delete-records images batch stitch pdf pages zip text audio video restore cancel docx csv pdfmerge wav concat provider-save save-error webview malformed-input low-cache storage-retry cancel-metadata restore-order source-protection revoked-grant size-mismatch save-as pipe-output stale-cache");status=Activity.RESULT_OK;
+   result.putString("tests","PASS 34-exports media-encode media-zip media-join media-trim media-verify save-back delete-records images batch stitch pdf pages zip text audio video restore cancel docx csv pdfmerge wav concat provider-save save-error webview malformed-input low-cache storage-retry cancel-metadata restore-order source-protection revoked-grant size-mismatch save-as pipe-output stale-cache");status=Activity.RESULT_OK;
   }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));}
   finally{File[] children=dir.listFiles();if(children!=null)for(File f:children)f.delete();dir.delete();finish(status,result);}
  }

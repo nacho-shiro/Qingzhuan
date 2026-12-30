@@ -3,7 +3,8 @@
 param(
  [Parameter(Mandatory)][string]$KeyStore,
  [Parameter(Mandatory)][string]$Alias,
- [string]$WindowsPasswordFile
+ [string]$WindowsPasswordFile,
+ [string]$MediaSourceCache='.tools/media-sources'
 )
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
@@ -28,8 +29,11 @@ $bt=if(Test-Path .tools/android-15/aapt2.exe){(Resolve-Path .tools/android-15).P
 $dest="dist/$v"
 $apk="$dest/Qingzhuan-$v.apk"
 $src="$dest/Qingzhuan-$v-source.zip"
+$media="$dest/Qingzhuan-$v-media-sources.zip"
 New-Item -ItemType Directory -Force $dest | Out-Null
 ./build.ps1 -Unsigned
+python scripts/media_sources.py --cache $MediaSourceCache --output $media
+Confirm-Command
 $opts=@()
 if ($WindowsPasswordFile) {
  $pw=ConvertTo-SecureString (Get-Content -Raw -LiteralPath $passwordPath).Trim()
@@ -42,7 +46,7 @@ try {
 } finally {
  if ($pw){Remove-Item Env:QINGZHUAN_LOCAL_PASS -ErrorAction SilentlyContinue; $pw.Dispose()}
 }
-& "$bt/zipalign.exe" -c 4 $apk
+& "$bt/zipalign.exe" -c -P 16 4 $apk
 Confirm-Command
 $report=java -jar "$bt/lib/apksigner.jar" verify --verbose --print-certs $apk
 Confirm-Command
@@ -58,7 +62,7 @@ git archive --format=zip --prefix="Qingzhuan-$v/" --output="$src" HEAD
 Confirm-Command
 python tests/package.py --apk $apk --source $src
 Confirm-Command
-$lines=foreach($item in $apk,$src){
+$lines=foreach($item in $apk,$src,$media){
  $hash=Get-FileHash -LiteralPath $item -Algorithm SHA256
  "$($hash.Hash.ToLowerInvariant())  $(Split-Path $item -Leaf)"
 }

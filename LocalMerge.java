@@ -19,8 +19,21 @@ final class LocalMerge {
  final Activity host;
  final ArrayList<Uri> files=new ArrayList<>();
  final ArrayList<String> labels=new ArrayList<>();
- final String[] exts={"txt","pdf","zip","png","jpg","png","webp","zip","zip","zip","zip","m4a","mp4","pdf","txt","pdf","pdf","docx","json","csv","tsv","csv","vtt","txt","wav","m4a","mp4","srt"}, types={"text/plain","application/pdf","application/zip","image/png","image/jpeg","image/png","image/webp","application/zip","application/zip","application/zip","application/zip","audio/mp4","video/mp4","application/pdf","text/plain","application/pdf","application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/json","text/csv","text/tab-separated-values","text/csv","text/vtt","text/plain","audio/wav","audio/mp4","video/mp4","application/x-subrip"};
+ final String[] exts={"txt","pdf","zip","png","jpg","png","webp","zip","zip","zip","zip","m4a","mp4","pdf","txt","pdf","pdf","docx","json","csv","tsv","csv","vtt","txt","wav","m4a","mp4","srt","mp3","mp4","zip","zip","mp3","mp4"}, types={"text/plain","application/pdf","application/zip","image/png","image/jpeg","image/png","image/webp","application/zip","application/zip","application/zip","application/zip","audio/mp4","video/mp4","application/pdf","text/plain","application/pdf","application/pdf","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/json","text/csv","text/tab-separated-values","text/csv","text/vtt","text/plain","audio/wav","audio/mp4","video/mp4","application/x-subrip","audio/mpeg","video/mp4","application/zip","application/zip","audio/mpeg","video/mp4"};
  int mode=-1,option,extra,edit;
+ MediaOptions media;
+ String mediaSummary;
+ void configureMedia(MediaOptions request){
+  media=request;
+  exts[request.mode]=request.batch?"zip":request.extension();
+  types[request.mode]=request.mime();
+ }
+ void clearActiveItem(){activeItem=0;}
+ void mediaStatus(String msg){
+  host.runOnUiThread(()->{
+   if(!cancelled&&progress!=null&&progress.isShowing()&&stage==Stage.PROCESSING)progress.setMessage(msg);
+  });
+ }
  // Only one activity result can belong to the current task. Keep partial output
  // distinct from completed temporary files when Android recreates the activity.
  enum Stage { IDLE, PICKING, ORDER, PROCESSING, REVIEW, DESTINATION, SAVING, RETRY, FAILED }
@@ -39,6 +52,7 @@ final class LocalMerge {
   state.putString("stage",stage.name());
   state.putIntArray("task",new int[]{mode,option,extra});
   state.putInt("edit",edit);
+  if(media!=null&&mode==media.mode)state.putString("media",media.json);
   long size=0;
   for(Uri u:files)size+=u.toString().length();
   if(files.size()<=100&&size<=100000)state.putParcelableArrayList("picked",new ArrayList<>(files));
@@ -46,6 +60,7 @@ final class LocalMerge {
   if(stage!=Stage.PROCESSING&&hasResult()){
    state.putString("ready",pending.getName());
    state.putLong("bytes",readyBytes);
+   if(mediaSummary!=null)state.putString("mediaSummary",mediaSummary);
   }
  }
  void restore(android.os.Bundle state){
@@ -56,6 +71,11 @@ final class LocalMerge {
   if(mode<0||mode>=exts.length){mode=-1;return;}
   stage=Stage.valueOf(state.getString("stage","IDLE"));
   edit=state.getInt("edit");
+  if(MediaOptions.handles(mode)){
+   try{configureMedia(new MediaOptions(mode,state.getString("media")));}
+   catch(org.json.JSONException ex){clear();note("音视频参数已失效，请重新选择。");return;}
+  }
+  mediaSummary=state.getString("mediaSummary");
   ArrayList<Uri> picked=state.getParcelableArrayList("picked");
   if(picked!=null)files.addAll(picked);
   String name=state.getString("ready");
@@ -84,11 +104,12 @@ final class LocalMerge {
  final Outputs outputs;
  volatile boolean cancelled;
  ProgressDialog progress;
+ MediaPreview preview;
  AlertDialog orderDialog,reviewDialog,retryDialog;
  LocalMerge(Activity a){this(a,()->a.getCacheDir().getUsableSpace());}
  LocalMerge(Activity a,LongSupplier space){
   host=a;outputs=new Outputs(a);cacheSpace=space;
-  File[] old=a.getCacheDir().listFiles((d,n)->n.startsWith("merge-")&&n.endsWith(".tmp"));
+  File[] old=a.getCacheDir().listFiles((d,n)->(n.startsWith("merge-")||n.startsWith("media-"))&&n.endsWith(".tmp"));
   if(old!=null)for(File f:old)if(System.currentTimeMillis()-f.lastModified()>86400000L)f.delete();
  }
  void report(int n,int total)throws IOException{
@@ -104,18 +125,26 @@ final class LocalMerge {
   }
  }
  void note(String s){Toast.makeText(host,s,Toast.LENGTH_LONG).show();}
- void begin(int m,int opt,int ex,int transform){
+ void begin(int m,int opt,int ex,int transform){begin(m,opt,ex,transform,null);}
+ void begin(int m,int opt,int ex,int transform,String settings){
   if(busy||stage!=Stage.IDLE){note("当前任务还未结束");return;}
   if(m<0||m>=exts.length||ex<0||ex>2||(m==3&&opt>1)||opt<0||opt>2)return;
   if(transform<0||transform>=48)return;
+  if(MediaOptions.handles(m)){
+   try{configureMedia(new MediaOptions(m,settings));}
+   catch(org.json.JSONException e){note("请检查输出格式、码率、时间区间与声道设置。");return;}
+  }
   mode=m;option=opt;extra=ex;edit=transform;files.clear();labels.clear();
   pick();
  }
- boolean requiresOrder(){return mode<4||mode==13||mode==25||mode==26;}
+ boolean batchMode(){return mode>=7&&mode<=9||MediaOptions.batch(mode);}
+ boolean requiresOrder(){return mode<4||mode==13||mode==25||mode==26||MediaOptions.join(mode)||batchMode();}
  void pick(){
   stage=Stage.PICKING;
   Intent it=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-   .setType(mode==10||mode==13?"application/pdf":mode==26?"video/*":mode>=14?"*/*":mode>=11?"video/*":mode==0?"text/*":(mode==1||mode>=3)?"image/*":"*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,requiresOrder()||(mode>=7&&mode<=9));
+   .setType(mode==10||mode==13?"application/pdf":mode==26||MediaOptions.video(mode)?"video/*":mode>=14?"*/*":mode>=11?"video/*":mode==0?"text/*":(mode==1||mode>=3)?"image/*":"*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,requiresOrder());
+  if(MediaOptions.handles(mode)&&!MediaOptions.video(mode)||mode==24||mode==25)
+   it.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*","application/ogg","application/x-flac","application/octet-stream"});
   try{host.startActivityForResult(it,81);}catch(Exception ex){note("系统文件选择器不可用");if(files.isEmpty())clear();else order();}
  }
  private String label(Uri u,String fallback,CancellationSignal signal){
@@ -141,7 +170,7 @@ final class LocalMerge {
      if(u!=null&&"content".equals(u.getScheme())&&!files.contains(u))files.add(u);
     }
    }
-   if(!files.isEmpty()){if(requiresOrder()||mode>=7&&mode<=9)order();else work(null);}else clear();
+   if(!files.isEmpty()){if(requiresOrder())order();else work(null);}else clear();
   }else if(req==82){
    if(!hasResult()){
     clear();note("临时文件不可用，请重新处理并检查输出位置");return;
@@ -179,7 +208,7 @@ final class LocalMerge {
   }
   String[] lines=new String[labels.size()];
   for(int i=0;i<lines.length;i++)lines[i]=(i+1)+"   "+labels.get(i);
-  boolean batch=mode>=7&&mode<=9;
+  boolean batch=batchMode();
   AlertDialog dlg=new AlertDialog.Builder(host).setTitle("处理顺序 · 点按文件可调整")
     .setItems(lines,(d,i)->new AlertDialog.Builder(host).setTitle(labels.get(i)).setItems(new String[]{"上移","下移","移除"},(a,x)->{
       int j=i+(x==0?-1:1);
@@ -196,12 +225,14 @@ final class LocalMerge {
  }
  void detach(){
   stopNames();
+  if(preview!=null)preview.close();
   for(Dialog d:new Dialog[]{progress,orderDialog,reviewDialog,retryDialog})if(d!=null&&d.isShowing())d.dismiss();
  }
  void clear(){
+  if(preview!=null)preview.close();
   stopNames();if(pending!=null)pending.delete();
   pending=null;readyBytes=0;busy=false;progress=null;orderDialog=null;reviewDialog=null;retryDialog=null;
-  stage=Stage.IDLE;mode=-1;files.clear();labels.clear();
+  stage=Stage.IDLE;mode=-1;files.clear();labels.clear();media=null;mediaSummary=null;
  }
  boolean hasResult(){return readyBytes>0&&pending!=null&&pending.isFile()&&pending.length()==readyBytes;}
  void markReady(){readyBytes=pending.length();}
@@ -215,7 +246,9 @@ final class LocalMerge {
  // One dispatch path for user exports and conversion regression tests.
  void writeResult(File output)throws Exception{
    report(0,0);
-   if(mode==24)Streams.wav(this,output);
+   mediaSummary=null;
+   if(MediaOptions.handles(mode))mediaSummary=MediaExport.run(this,output);
+   else if(mode==24)Streams.wav(this,output);
    else if(mode==25||mode==26)Streams.join(this,output,mode==26);
    else if(mode>=11&&mode<=12)MediaTools.extract(host.getContentResolver(),files.get(0),output,mode==11,this::report);
    else try(OutputStream out=new BufferedOutputStream(new FileOutputStream(output))){
@@ -290,7 +323,8 @@ final class LocalMerge {
   if(e instanceof SecurityException)return item+"文件访问授权已失效，请重新选择可读取的文件。";
   if(e instanceof CharacterCodingException)return item+"文本编码无法识别，请使用 UTF-8 文本。";
   if(e instanceof FileNotFoundException)return item+"无法读取文件，请检查文件是否已移动或云端文件是否已下载。";
-  if(e instanceof Documents.InputError)return item+e.getMessage();
+  if(e instanceof Documents.InputError||e instanceof MediaExport.Problem)return item+e.getMessage();
+  if(MediaOptions.handles(mode))return item+"未能转换所选音视频，请换用其他编码或检查文件是否完整。";
   if(mode==11||mode==12||mode>=24&&mode<=26)return item+"无法处理所选轨道，请检查编码、尺寸和采样率是否兼容。";
   if(mode==10||mode==13)return item+"请使用可读取、无需密码的本地 PDF。";
   if(mode>=14)return item+"请检查转换方向、源文件格式和编码。文本或正文 XML 合计最多 8 MiB。";
@@ -354,6 +388,7 @@ final class LocalMerge {
   if(mode==13)text+="\n页面长边："+new int[]{1600,2304,1024}[option]+" px\n已将 PDF 页面转成图片，不保留文字搜索和链接。";
   if(mode==14||mode==15)text+="\n已提取正文，未保留图片和原版式。";
   if(mode==15||mode==16)text+="\n重排字号："+new int[]{12,16,10}[option]+" pt";
+  if(mediaSummary!=null)text+="\n"+mediaSummary;
   if(mode==24)text+="\n音频格式：16 位 PCM";
   if(mode==11||mode==25)text+="\n音频格式：AAC，保留原始编码";
   if(mode==12)text+="\n已移除音频轨道。";
@@ -364,9 +399,15 @@ final class LocalMerge {
  }
  void review(){
   stage=Stage.REVIEW;
-  reviewDialog=new AlertDialog.Builder(host).setTitle("核对导出详情").setMessage(details()+"\n\n请选择新的保存位置。取消会清除临时结果。")
+  AlertDialog.Builder builder=new AlertDialog.Builder(host).setTitle("核对导出详情").setMessage(details()+"\n\n请选择新的保存位置。取消会清除临时结果。")
    .setPositiveButton("选择保存位置",(d,v)->saveAs()).setNegativeButton("取消",(d,v)->clear())
-   .setOnCancelListener(d->clear()).show();
+   .setOnCancelListener(d->clear());
+  boolean audio=types[mode].startsWith("audio/"),video=types[mode].startsWith("video/");
+  if(audio||video)builder.setNeutralButton(audio?"试听":"预览",(d,v)->{
+   if(!hasResult()){clear();note("临时结果已失效，请重新转换。");return;}
+   preview=new MediaPreview(this,video);preview.show();
+  });
+  reviewDialog=builder.show();
  }
  InputStream open(Uri uri)throws IOException{
   InputStream in=host.getContentResolver().openInputStream(uri);

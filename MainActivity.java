@@ -1,5 +1,6 @@
 package app.qingzhuan;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.*;
 import android.view.*;
 import android.webkit.*;
@@ -46,10 +47,11 @@ public class MainActivity extends Activity {
    public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r){
     android.net.Uri u=r.getUrl();
     if(r.hasGesture()&&r.isForMainFrame()&&"qingzhuan://records".equals(u.toString())){merge.outputs.show();return true;}
+    if(r.hasGesture()&&r.isForMainFrame()&&"qingzhuan://media-notices".equals(u.toString())){showMediaLicenses();return true;}
     if(r.hasGesture()&&r.isForMainFrame()&&"qingzhuan".equals(u.getScheme())&&"merge".equals(u.getHost())){
      try{
       String edit=u.getQueryParameter("edit");
-      merge.begin(Integer.parseInt(u.getQueryParameter("mode")),Integer.parseInt(u.getQueryParameter("option")),Integer.parseInt(u.getQueryParameter("extra")),edit==null?0:Integer.parseInt(edit));
+      merge.begin(Integer.parseInt(u.getQueryParameter("mode")),Integer.parseInt(u.getQueryParameter("option")),Integer.parseInt(u.getQueryParameter("extra")),edit==null?0:Integer.parseInt(edit),u.getQueryParameter("media"));
      }catch(NumberFormatException ignored){}
     }return true;}
   });
@@ -59,9 +61,30 @@ public class MainActivity extends Activity {
    view.loadDataWithBaseURL("https://qingzhuan.invalid/",buf.toString("UTF-8"),"text/html","UTF-8",null);
   }catch(IOException e){throw new IllegalStateException(e);}
  }
+ private void showMediaLicenses(){
+  try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("media-notices.txt"),"UTF-8"))){
+   java.util.ArrayList<String> names=new java.util.ArrayList<>(),notes=new java.util.ArrayList<>();
+   names.add("FFmpegKit · Smart Exception");
+   StringBuilder part=new StringBuilder();
+   for(String s;(s=reader.readLine())!=null;){
+    if(s.matches("license(_[a-z0-9_]+)?[.]txt")){
+     notes.add(part.toString());part.setLength(0);
+     names.add(s.equals("license.txt")?"LGPL v3":s.substring(8,s.length()-4));
+    }else part.append(s).append('\n');
+   }
+   notes.add(part.toString());
+   new AlertDialog.Builder(this).setTitle("音视频开源组件").setItems(names.toArray(new String[0]),(d,i)->
+    new AlertDialog.Builder(this).setTitle(names.get(i)).setMessage(notes.get(i)).setPositiveButton("完成",null).show())
+    .setNegativeButton("关闭",null).show();
+  }catch(IOException e){merge.note("无法读取组件许可。");}
+ }
  protected void onSaveInstanceState(Bundle state){
   super.onSaveInstanceState(state);
   merge.save(state);
+ }
+ protected void onStop(){
+  if(merge!=null&&merge.preview!=null)merge.preview.pause();
+  super.onStop();
  }
  protected void onDestroy(){
   if(merge!=null)merge.detach();

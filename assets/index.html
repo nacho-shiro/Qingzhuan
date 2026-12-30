@@ -220,6 +220,26 @@ button{cursor:pointer}
  #qing .lens{background:#d7eceb}
  #qing .pick,#qing .choiceCard{border:1px solid #86a4a6}
 }
+
+#qing .avTabs{grid-template-columns:repeat(var(--av-count),minmax(0,1fr));margin:12px 0 10px;display:grid;border-radius:30px;scroll-margin-top:6px}
+#qing .avTabs button{width:100%;font-size:14px;min-height:42px;white-space:nowrap}
+#qing .avPanel .setting small{margin-top:6px}
+#qing .avNumber{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--sub);min-width:0;flex-shrink:0}
+#qing .avNumber input[type=number]{text-align:right;padding:8px 10px;color:var(--ink);font:600 15px system-ui;max-width:35vw;min-height:44px;margin:0;box-sizing:border-box;width:calc(9ch + 23px);background:var(--base);border:1px solid var(--line)}
+#qing .avNumber input:invalid{border-color:#cc6842}
+#qing .avFixed{font-weight:600;color:var(--tone)}
+#qing .avActions{flex-wrap:wrap;gap:3px}
+#qing .avActions button{min-height:44px}
+#qing .avError{color:#bd4c35;line-height:1.7}
+#qing .avError:empty{display:none}
+#qing .avReview{margin-top:10px}
+#qing .avCheck b{display:block;font-size:18px;margin:6px 0 11px;line-height:1.45}
+#qing .avCheck small{color:#d3f5ee}
+#qing label[for=avName]{display:block;margin:14px 0 6px}
+#qing #avName{width:100%}
+#qing .avMore{display:flex;align-items:center;min-height:45px;color:var(--tone);font-weight:600}
+@media(prefers-color-scheme:dark){#qing .avError{color:#ffb39f}}
+@supports not (background:color-mix(in srgb,black,white)){#qing .avTabs{display:flex;flex-wrap:nowrap;border-radius:18px}#qing .avTabs button{width:auto;flex:1}}
 </style>
 <div class="status">9:41<svg width="68" height="14" viewBox="0 0 68 14" fill="currentColor"><path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V1h3v12zM22 4Q30-3 39 4l-2 2Q30 1 24 6zm3 4q5-5 11 0l-2 2q-4-3-7 0zm4 3q2-2 4 0l-2 3z"/><rect x="44" y="1" width="21" height="12" rx="3" stroke="currentColor" fill="none"/><rect x="46" y="3" width="17" height="8" rx="1.5"/><path d="M67 5v4" stroke="currentColor" stroke-width="2"/></svg></div>
 <main aria-live="polite"><div id="compat"><h2>轻转</h2><p>加载中。如长时间停留，请更新 Android 系统 WebView。也可以直接使用下列基础功能。</p><a href="qingzhuan://merge?mode=4&amp;option=0&amp;extra=0">图片转 JPG（长边上限 2048 px）</a><a href="qingzhuan://merge?mode=1&amp;option=0&amp;extra=0">图片合成 A4 PDF</a><a href="qingzhuan://merge?mode=2&amp;option=0&amp;extra=0">多文件打包 ZIP</a><a href="qingzhuan://records">本地记录</a></div></main><nav></nav><div style="background:var(--sheet);padding:7px"><div style="width:33%;height:4px;background:var(--ink);border-radius:5px;margin:auto"></div></div>
@@ -745,6 +765,338 @@ function basket(){return draft.length?draft.map((j,k)=>'<div class="between">'+s
 let photoType=0,photoQuality=0,photoLimit=0,turn=0,mirror=0,tone=0
 let pdfLimit=readLocal('pdfLimit',0)
 if(![0,1,2].includes(pdfLimit))pdfLimit=0
+// Real media tools. The URL carries a bounded JSON profile. File handles never enter this page.
+const avTools={
+ audioConvert:[28,3,'音频转换','音乐或视频转 MP3、M4A、FLAC 等'],
+ videoConvert:[29,2,'视频转换','压缩、裁剪时长、调分辨率或转动图'],
+ audioBatch:[30,3,'批量音频转换','逐份提取或转码，按顺序打包 ZIP'],
+ videoBatch:[31,2,'批量视频转换','统一画面与音轨设置，导出 ZIP'],
+ audioJoin:[32,3,'合并音频','不同格式统一采样率，按顺序合成一首'],
+ videoJoin:[33,2,'合并视频','适配不同尺寸，缺少声音的片段补静音']
+}
+const avAudioFormats=[
+ ['mp3','MP3','适合音乐、播客和车载播放器。有损压缩，音量或采样率调整后会重新编码。'],
+ ['m4a','M4A · AAC','AAC 音频装入 M4A 容器。较小体积下保留较多细节，适合手机。'],
+ ['wav','WAV','未压缩 PCM，适合后期编辑。可选 16、24 位或 32 位浮点。'],
+ ['flac','FLAC','无损压缩，适合归档。提高压缩级别能节省一些空间，但编码更慢。'],
+ ['opus','Opus','使用 Ogg 容器和 48 kHz 采样率，语音在较低码率下仍然清晰。'],
+ ['ogg','OGG · Vorbis','开放的有损音频格式，适合游戏音效和网页，部分系统播放器需额外支持。'],
+ ['aac','AAC · ADTS','输出带 ADTS 帧头的 AAC 裸流。适合音频工具，不带专辑封面和章节。'],
+ ['aiff','AIFF','未压缩的大端 PCM，适合部分音乐工作站。体积接近 WAV。'],
+ ['alac','ALAC · M4A','Apple 无损音频，保存为 .m4a。与 AAC 版扩展名相同，内部编码不同。'],
+ ['wma','WMA','使用 WMA 2 编码，适合部分传统播放器。手机端请先确认支持情况。']
+]
+const avVideoFormats=[
+ ['mp4','MP4','常用手机视频容器。H.264 搭配 AAC 最通用，H.265 适合节省空间。'],
+ ['mov','MOV','适用于剪辑和苹果设备，可选 H.264 或 H.265，声音采用 AAC。'],
+ ['mkv','MKV','支持 H.264、H.265 或 VP9，适合本地播放。保留所选画面和一条音轨。'],
+ ['webm','WebM','使用 VP9 或 VP8 和 Opus，适合网页。部分系统相册可能无法直接打开。'],
+ ['avi','AVI','使用 MPEG-4 Part 2 和 MP3，适合旧设备。请设置固定帧率。'],
+ ['gif','GIF 动图','逐帧生成调色板，最多 256 色，无声音。更适合小尺寸和短片段。'],
+ ['apng','APNG 动图','动画 PNG 保留更多颜色，无声音。文件较大，需要支持动画的查看器。']
+]
+const avCodecs={
+ h264:['H.264','OpenH264 编码，兼顾兼容性与速度，适合手机播放。'],
+ hevc:['H.265','HEVC 同画质下通常更省空间，编码耗时较长。宽高会以少量黑边补齐到 8 的倍数。'],
+ vp9:['VP9','细节保留较好，编码较慢，适合网页和本地收藏。'],
+ vp8:['VP8','面向较早的 WebM 播放器。相同画质可能需要更高码率。'],
+ mpeg4:['MPEG-4 Part 2','传统 AVI 视频编码，适合旧播放器，压缩效率低于 H.264。']
+}
+let avSource='audioConvert',avGroup=0,avGroups=[],avDelete=-1
+const avState={}
+const avPage=()=>avTools[page]?page:avSource
+function avInfo(id=avPage()){
+ const [mode,i,title]=avTools[id]
+ const video=i===2,join=mode>=32,batch=mode===30||mode===31
+ return {id,mode,title,video,join,batch,key:(video?'video':'audio')+(join?'Join':'')}
+}
+const avOpt=(id=avPage())=>{
+ const {key}=avInfo(id)
+ return avState[key]||(avState[key]={})
+}
+const avSeconds=x=>(x/1000)+' 秒'
+function avSchema(id,values){
+ const {video,join}=avInfo(id),groups=[],profile={}
+ let group
+ function start(name){group={name,fields:[]};groups.push(group)}
+ function pick(key,title,options,def){
+  const selected=options.find(z=>z[0]===values[key])||options.find(z=>z[0]===def)||options[0]
+  profile[key]=selected[0]
+  group.fields.push({key,title,options,selected})
+  return selected[0]
+ }
+ function number(key,title,def,min,max,step,unit,note,scale=1){
+  let n=values[key]
+  if(!Number.isInteger(n)||n<min||n>max||(n-min)%step)n=def
+  profile[key]=n
+  group.fields.push({key,title,min,max,step,unit,note,scale,value:n})
+  return n
+ }
+ const toggle=(key,title,a,b,def)=>pick(key,title,def?[[1,...a],[0,...b]]:[[0,...b],[1,...a]],def)
+ start('格式')
+ const format=pick('format','输出格式',video?(join?avVideoFormats.slice(0,5):avVideoFormats):avAudioFormats)
+ const image=['gif','apng'].includes(format),pcm=['wav','aiff','flac','alac'].includes(format)
+ if(video&&!image){
+  const codes=({webm:['vp9','vp8'],avi:['mpeg4'],mkv:['h264','hevc','vp9']})[format]||['h264','hevc']
+  pick('codec','视频编码',codes.map(c=>[c,...avCodecs[c]]))
+  const mode=pick('budget','码率方案',[
+   [3000,'3 Mbps','每分钟画面约 22.5 MB，适合 720p 日常分享。'],
+   [800,'800 kbps','每分钟约 6 MB，适合低清预览，快速运动可能出现色块。'],
+   [1500,'1.5 Mbps','每分钟约 11.3 MB，适合小屏和静态讲解。'],
+   [5000,'5 Mbps','每分钟约 37.5 MB，适合普通 1080p 内容。'],
+   [8000,'8 Mbps','每分钟约 60 MB，适合较多细节或较高帧率。'],
+   [12000,'12 Mbps','每分钟约 90 MB，适合复杂运动场景。'],
+   [25000,'25 Mbps','每分钟约 187.5 MB，适合高清素材和后续编辑。'],
+   [50000,'50 Mbps','每分钟约 375 MB，保留更多细节，需要充足空间。'],
+   [0,'自定义','直接输入目标视频码率，实际平均值随画面与编码器而变化。']])
+  if(mode)profile.vRate=mode
+  else number('vRate','视频码率',3000,100,80000,1,'kbps','范围 100 至 80,000 kbps。每增加 1,000 kbps，每分钟约增加 7.5 MB。')
+ }
+ if(image){
+  pick('loop','播放次数',[[0,'无限循环','播完自动从头开始。'],[1,'播放一次','播完停留在最后一帧。'],[3,'播放三次','适合需要反复展示的步骤。'],[5,'播放五次','适合较短的演示片段。']])
+  if(format==='gif')pick('colors','调色板', [256,128,64,32].map(n=>[n,n+' 色',n===256?'每帧使用完整调色板，渐变更平滑。':'每帧最多 '+n+' 色。适合扁平色块，渐变可能出现色带。']))
+ }
+ if(['mp4','mov','m4a','alac'].includes(format))toggle('fastStart','快速起播',['开启','将索引移到开头，适合边下载边播放，封装时多一次文件整理。'],['关闭','按常规顺序写入，适合只在本机保存。'],1)
+ if(format==='flac')pick('compression','压缩级别',[[5,'5 · 均衡','兼顾编码速度与文件大小，解码后样本相同。'],[0,'0 · 最快','较少计算，文件通常稍大。'],[8,'8 · 紧凑','加强压缩，不改变音质。'],[12,'12 · 最高','需要更多时间，进一步节省的空间因素材而异。']])
+ if(pcm)pick('depth','采样位深',[[16,'16 bit','适合日常播放，兼容性较好。'],[24,'24 bit','保留更细的电平变化，提高位深不能恢复原本缺失的细节。'],...(format==='wav'?[[32,'32 bit 浮点','适合继续混音和调节电平，需要支持浮点 PCM 的软件。']]:[])])
+ if(video){
+  start('画面')
+  if(join)pick('canvas','合并画布',[[0,'横版 16∶9','各段等比缩放，上下或两侧补黑边，不裁切边缘。'],[1,'竖版 9∶16','适合手机竖屏，横版片段会在上下补黑边。'],[2,'方形 1∶1','四边等长，适合方形内容。']])
+  const edges=image?[480,240,320,640,720]:[1280,1920,960,720,640,480,320,2560,3840]
+  pick('edge',join?'画布长边':'长边上限',[
+    ...edges.map(n=>[n,n+' px',(join?'画布长边固定为 '+n+' 像素，按比例适配各段。':'长边最多 '+n+' 像素，等比缩小，小画面不放大。')+(n>=2560?'高分辨率占用更多内存和时间。':n<=640?'适合快速预览。':'')]),
+    ...(!image&&!join?[[0,'原始尺寸','保持显示比例，长边最多 4096 像素。奇数边长会调整为偶数。']]:[])])
+  const rates=image?[12,6,8,10,15,20,24]:[30,15,20,24,25,48,50,60]
+  pick('fps','输出帧率',[...rates.map(n=>[n,n+' fps',n<=15?'每秒 '+n+' 帧。适合动图或缩小体积，快速动作会跳帧。':n>=48?'动作更流畅。源帧率较低时会重复画面，不会自动补出细节。':'每秒 '+n+' 帧。按时间戳重复或舍弃画面，片段时长不变。']),
+    ...(!image&&!join&&format!=='avi'?[[0,'跟随源视频','保留原始画面的时间间隔。变速后帧率随速度变化。']]:[])])
+  pick('rotate','画面旋转',[[0,'不旋转','先按视频自带方向摆正画面。'],[90,'顺时针 90°','向右旋转，宽高互换。'],[180,'旋转 180°','将倒置的视频转正。'],[270,'逆时针 90°','向左旋转，宽高互换。']])
+  pick('mirror','镜像',[[0,'不镜像','保留旋转后的画面方向。'],[1,'水平镜像','交换左右，文字也会翻转。'],[2,'垂直镜像','交换上下，在画面旋转后执行。']])
+  pick('effect','画面色彩',[[0,'原色','不附加色彩滤镜，压缩视频输出为 8 位。'],[1,'灰度','保留明暗，移除颜色。'],[2,'鲜艳','饱和度提高至 130%，高饱和区域可能损失层次。'],[3,'高对比','对比度提高至 115%，暗部可能更深。']])
+ }
+ let sound=!image
+ if(!image){
+  start('声音')
+  if(video)sound=toggle('sound','视频声音',['保留音轨',join?'按所选音轨统一转码，无声片段按画面时长补静音。':'转码所选音轨。原片没有声音时仅导出画面。'],['静音','不写入任何音频轨道，同时隐藏声音参数。'],1)===1
+  if(sound){
+   pick('track','音轨来源',[1,2,3,4].map(n=>[n,'第 '+n+' 条',n===1?'读取第一条音轨，不混合其他语言或解说。':'适合多语言片源。需要每个有声文件都包含第 '+n+' 条音轨。']))
+   const fixed=['webm','opus'].includes(format)
+   const rates=pcm?[48000,44100,32000,24000,22050,16000,88200,96000]:fixed?[48000]:['mp3','avi','wma'].includes(format)?[44100,48000,32000]:[48000,44100,32000]
+   pick('sample','采样率',[...rates.map(n=>[n,n/1000+' kHz',fixed?'Opus 使用 48 kHz 输出，源音频会在编码前重采样。':n===44100?'常用于音乐与 CD 音源。相同采样率可减少一次重采样。':n===48000?'适合视频、录音和后期剪辑。':n<32000?'减少每秒采样，适合语音，较高频率的声音会被削弱。':n>48000?'适合高采样率素材。上采样不会补回已损失的细节。':'适合人声和普通音响设备。']),
+    ...(!join&&pcm?[[0,'跟随源文件','使用所选音轨的采样率，前提是目标格式支持。']]:[])])
+   const ch=pick('channels','声道',[[2,'立体声','输出左右两个声道。单声道输入会复制到左右两侧。'],[1,'单声道','把多个声道混为一路，适合讲座、会议或播客。'],...(!join?[[0,'跟随源文件','保留单声道或立体声，多声道会混合成立体声。']]:[]),[3,'仅左声道','使用第一个声道，输出单声道。适合双人分轨录音。'],[4,'仅右声道','使用第二个声道，输出单声道。单声道源不能选择此项。']])
+   if(!pcm){
+    const cap=format==='wma'?192:format==='ogg'?(ch===2?192:96):fixed&&ch!==2?256:['aac','m4a','mp4','mov','mkv'].includes(format)&&ch!==2?160:320
+    const rates=[64,80,96,112,128,160,192,224,256,320].filter(n=>n<=cap&&(format!=='wma'||[64,96,128,160,192].includes(n)))
+    const def=rates.includes(video?128:192)?(video?128:192):rates[rates.length-1]
+    const enc=video?(format==='webm'?'Opus':format==='avi'?'MP3':'AAC'):''
+    pick('aRate','音频码率',[def,...rates.filter(n=>n!==def)].map(n=>[n,n+' kbps',(enc?enc+' · ':'')+'每分钟约 '+Number((n*.0075).toFixed(2))+' MB。'+(n<=96?'适合语音，音乐细节可能减少。':n<=160?'兼顾体积和清晰度。':'适合音乐。较高码率无法恢复源文件已丢失的细节。')]))
+   }
+   toggle('normalize','动态均衡',['开启','分析相邻片段的响度，减小忽大忽小的听感，也可能放大底噪。'],['关闭','保留原本的强弱起伏，适合音乐和现场录音。'],0)
+   number('volume','音量',100,0,200,1,'%','100% 为原音量。超过 100% 可能出现削波失真，0% 保留静音轨道。')
+  }
+ }
+ start('剪辑')
+ if(!join){
+  number('startMs','开始时间',0,0,604800000,1,'秒','从原文件的这一时刻开始读取，最多三位小数。0 表示从头开始。',1000)
+  number('endMs','结束时间',0,0,604800000,1,'秒','使用原文件时间。0 表示直到片尾，超出片长时以实际结尾为准。',1000)
+ }
+ pick('speed','播放速度',[100,50,75,125,150,175,200].map(n=>[n,n/100+'×',n===100?'保持原速度和时长。':(n<100?'放慢':'加快')+'播放，输出时长约为原来的 '+Math.round(10000/n)+'%。'+(sound?'声音会同步变速并尽量保持原有音调。':'')]))
+ if(sound){
+  number('fadeIn','淡入时长',0,0,30000,1,'秒','0 表示直接开始。淡入和淡出的总时长不能超过变速后的声音。',1000)
+  number('fadeOut','淡出时长',0,0,30000,1,'秒',join?'在合并成品末尾逐渐减弱音量，最长 30 秒。':'在输出末尾逐渐减弱声音。0 表示不淡出。',1000)
+ }
+ return {groups,profile,format,image,sound,pcm}
+}
+function avSummary(id,v){
+ const {profile:p,groups}=avSchema(id,v)
+ const name=groups[0].fields[0].selected[1]
+ const parts=[name]
+ if(p.codec)parts.push(avCodecs[p.codec][0])
+ if(p.edge!=null)parts.push(p.edge?p.edge+' px':'原始尺寸')
+ if(p.fps)parts.push(p.fps+' fps')
+ if(p.aRate&&!p.codec)parts.push(p.aRate+' kbps')
+ if(!p.codec&&p.sample)parts.push(p.sample/1000+' kHz')
+ if(p.sound===0)parts.push('静音')
+ if(p.startMs||p.endMs)parts.push('已设截取')
+ return parts.join(' · ')
+}
+const avStylesKey='qzMediaProfiles1'
+const avStored=readLocal(avStylesKey,[])
+let avStyles=Array.isArray(avStored)?avStored.filter(s=>s&&typeof s.name==='string'&&typeof s.key==='string'&&s.v&&typeof s.v==='object'):[]
+function avBuiltins(info){
+ const list=info.video?[
+  ['聊天分享',{format:'mp4',edge:1280,budget:1500,fps:25,aRate:96}],
+  ['高清剪辑',{format:'mov',edge:1920,budget:12000,fps:30,aRate:192}],
+  ['小体积 WebM',{format:'webm',edge:960,budget:800,fps:24,aRate:96}],
+  ['静音画面',{format:'mp4',edge:1920,budget:5000,sound:0}],
+  ...(info.join?[['竖屏合集',{canvas:1,edge:1920,budget:5000}]]:[['循环动图',{format:'gif',endMs:5000,edge:480,fps:12}]])
+ ]:[
+  ['语音笔记',{format:'mp3',sample:32000,channels:1,aRate:64,normalize:1}],
+  ['日常音乐',{format:'m4a',sample:44100,aRate:192}],
+  ['无损归档',{format:'flac',depth:24,sample:info.join?48000:0,channels:info.join?2:0}],
+  ['后期剪辑',{format:'wav',depth:24,sample:48000}],
+  ['节省空间',{format:'opus',channels:1,aRate:64}]
+ ]
+ return list.map(([name,v])=>({name,v}))
+}
+function avLibrary(){
+ const info=avInfo()
+ function row(s,i,mine){
+  return '<div class="setting"><div class="between"><b>'+esc(s.name)+'</b>'+btn((mine?'avUse:':'avSample:')+i,'套用','tplQuick')+'</div><small>'+esc(avSummary(avSource,s.v))+'</small>'+
+    (mine?(avDelete===i?'<div class="between">'+btn('avKeep','取消','low')+btn('avDelete:'+i,'确认删除','danger')+'</div>':btn('avAsk:'+i,'删除','tplRemove')):'')+'</div>'
+ }
+ const mine=avStyles.map((p,i)=>p.key===info.key?row(p,i,true):'').join('')
+ return head((info.video?'视频':'音频')+(info.join?'合并':'')+'参数模板')+'<div class="panel"><div class="setting"><b>当前设置</b><small>'+esc(avSummary(avSource,avOpt()))+'</small><label for="avName">模板名称</label><input id="avName" maxlength="24" type="text" placeholder="'+(info.video?'例如，朋友圈短片':'例如，访谈录音')+'"><small class="avError" role="alert"></small>'+btn('avSave','保存当前设置','primary')+'</div></div>'+section('我的模板')+
+   '<div class="panel">'+(mine||'<div class="setting"><small>'+(info.join?'合并模板单独保存。':'单文件与批量转换共用模板。')+'只保存设置，不保存源文件。</small></div>')+'</div>'+section('常用模板')+'<div class="panel">'+avBuiltins(info).map((s,i)=>row(s,i,false)).join('')+'</div>'
+}
+function avError(schema){
+ const p=schema.profile
+ if(p.endMs&&p.endMs<=p.startMs)return '结束时间必须晚于开始时间，或填 0 转到片尾。'
+ if(p.endMs){
+  const duration=(p.endMs-p.startMs)*100/p.speed
+  if(p.endMs-p.startMs<40)return '截取时长至少需要 0.04 秒。'
+  if(p.fadeIn+p.fadeOut>duration)return '淡入和淡出加起来超过截取后的时长。'
+  if(schema.image&&(duration>30000||duration*p.fps>600000))return '动图限 30 秒、600 帧，请缩短时间区间或降低帧率。'
+ }
+ return ''
+}
+function avField(f){
+ const key='av-'+f.key
+ if(f.options){
+  const v=f.selected
+  const control=f.options.length===1?'<span class="avFixed">'+esc(v[1])+'</span>':select(key,f.options.map(z=>z[1]),v[1],f.title)
+  return '<div class="setting"><div class="between"><b>'+f.title+'</b>'+control+'</div><small>'+esc(v[2])+'</small></div>'
+ }
+ return '<div class="setting"><div class="between"><label for="'+key+'"><b>'+f.title+'</b></label><span class="avNumber"><input type="number" inputmode="'+(f.scale===1?'numeric':'decimal')+'" id="'+key+'" data-av="'+f.key+'" min="'+f.min/f.scale+'" max="'+f.max/f.scale+'" step="'+f.step/f.scale+'" value="'+f.value/f.scale+'" required> '+f.unit+'</span></div><small>'+f.note+'</small></div>'
+}
+function avForm(){
+ const info=avInfo(),schema=avSchema(info.id,avOpt())
+ avGroups=schema.groups
+ if(avGroup>=avGroups.length)avGroup=0
+ const list=avGroups[avGroup].fields
+ const mine=avStyles.filter(s=>s.key===info.key).length
+ const header=head(info.title)+'<div class="panel tplStrip">'+btn('avLibrary',presetIcon+'<span>参数模板<small>'+(info.join?'合并专用':'单文件和批量共用')+' · 已存 '+mine+' 个</small></span>'+icon(11,16),'tplOpen')+'</div>'
+ const tab='<div class="tabs avTabs" style="--av-count:'+avGroups.length+'">'+avGroups.map((g,i)=>btn('avTab:'+i,g.name,i===avGroup?'sel':'')).join('')+'</div>'
+ const tip=info.join?(info.video?'选择 2 至 8 段视频，选择后可调整顺序。':'选择 2 至 16 份音乐或视频，按顺序合成一个音频文件。'):info.batch?'单次最多 100 份，按顺序编号保存在 ZIP 中。任何一项失败均不会保存整批结果。':info.video?'从本机视频读取首条画面，按原始方向自动摆正。':'可选择音频或视频。只输出所选音轨，不保留画面。'
+ return header+tab+'<div class="panel avPanel">'+list.map(avField).join('')+'</div>'+
+ '<div class="note">'+(schema.image?'动图限 30 秒和 600 帧。长视频请到「剪辑」设置起止时间。':tip)+'</div>'+
+ '<div class="between avActions">'+btn('avDefault','存为默认设置','low')+btn('avReset','恢复初始值','low')+'</div>'+
+ '<small class="avError" aria-live="polite"></small>'+btn('avReview','核对导出详情','primary avReview')
+}
+function avReview(){
+ const info=avInfo(),schema=avSchema(info.id,avOpt()),p=schema.profile
+ const args=Object.assign({},p)
+ delete args.budget
+ const url='qingzhuan://merge?mode='+info.mode+'&amp;option=0&amp;extra=0&amp;media='+encodeURIComponent(JSON.stringify(args))
+ const perMin=((p.vRate||0)+(p.aRate||0))*.0075
+ let sizeNote=''
+ if(!schema.image&&!schema.pcm)sizeNote='按目标码率，每分钟约 '+Number(perMin.toFixed(2))+' MB。实际大小取决于内容、音轨和封装。'
+ if(schema.pcm&&p.sample&&p.channels)sizeNote='相同采样参数的未压缩音频每分钟约 '+Number((p.sample*(p.channels===2?2:1)*p.depth*60/8000000).toFixed(2))+' MB。'
+ const details=schema.groups.map(g=>section(g.name)+'<div class="panel">'+g.fields.filter(f=>f.key!=='budget'||f.selected[0]!==0).map(f=>{
+  const text=f.options?f.selected[1]:f.key==='endMs'&&!f.value?'直到片尾':f.value/f.scale+' '+f.unit
+  return '<div class="between setting"><span>'+f.title+'</span><b>'+esc(text)+'</b></div>'
+ }).join('')+'</div>').join('')
+ const tip=info.batch?'将所选文件分别转码，按顺序编号再打包为 ZIP。':info.join?'按调整后的顺序合并成一份文件。':info.video?'处理第一条可见视频轨道。':'仅转换所选音轨，不保留画面。'
+ const label=info.join?'选择文件并排序':info.batch?'选择文件并批量转换':info.video?'选择视频并转换':'选择音频或视频并转换'
+ return head('核对导出详情')+'<div class="review avCheck"><small>'+info.title+(info.batch?' · ZIP':'')+'</small><b>'+esc(avSummary(info.id,p))+'</b><div>'+tip+sizeNote+'</div></div>'+
+ details+'<div class="note">本机处理，需为源文件副本和成品预留空间。请保持应用在前台。字幕、封面、章节和原始标签不随转码导出。转换完成后会核对实际规格和字节数，再由你选择保存位置。</div><a class="localLaunch" href="'+url+'">'+label+'</a>'+btn('back','返回调整参数','return')
+}
+function avUpdateNumber(el){
+ const def=avGroups[avGroup].fields.find(f=>f.key===el.dataset.av)
+ if(!def)return false
+ const alert=main.querySelector('.avError')
+ if(!el.validity.valid||el.value===''){
+  if(alert)alert.textContent=def.title+'需要填写 '+def.min/def.scale+' 至 '+def.max/def.scale+' '+def.unit+'，步长 '+def.step/def.scale+'。'
+  return false
+ }
+ avOpt()[def.key]=Math.round(+el.value*def.scale)
+ if(alert)alert.textContent=''
+ return true
+}
+function avCommit(){
+ for(const el of main.querySelectorAll('input[data-av]')){
+  if(!avUpdateNumber(el)){el.focus();return false}
+ }
+ return true
+}
+function avSelect(k,index){
+ const f=avGroups[avGroup].fields.find(z=>'av-'+z.key===k)
+ if(!f||!f.options||!f.options[index]||!avCommit())return
+ const v=avOpt()
+ v[f.key]=f.options[index][0]
+ if(f.key==='format'){
+  delete v.codec
+  if(['gif','apng'].includes(v.format)){v.fps=12;v.edge=480}
+ }
+ avState[avInfo().key]=avSchema(page,v).profile
+ render()
+}
+function avActions(action,i){
+ if(avTools[action]){
+  avSource=action;avGroup=0
+  const {key}=avInfo(action)
+  if(!avState[key]){
+   const value=readLocal('avDefaults1-'+key,{})
+   avState[key]=avSchema(action,value&&typeof value==='object'?value:{}).profile
+  }
+  return false
+ }
+ if(!avTools[page]&&!['avReview','avLibrary'].includes(page))return false
+ const info=avInfo()
+ const msg=main.querySelector('.avError')
+ const fail=text=>{if(msg)msg.textContent=text;return true}
+ if(action==='back'&&(page==='avReview'||page==='avLibrary')){
+  page=avSource
+ }else if(action==='avTab'){
+  if(!avCommit()||!avGroups[+i])return true
+  const old=avGroup
+  avGroup=+i
+  const bar=main.querySelector('.avTabs')
+  bar.querySelectorAll('button').forEach((b,n)=>{b.classList.toggle('sel',n===avGroup);b.setAttribute('aria-pressed',String(n===avGroup))})
+  const panel=main.querySelector('.avPanel')
+  avGroups=avSchema(page,avOpt()).groups
+  panel.innerHTML=avGroups[avGroup].fields.map(avField).join('')
+  lens(bar,avGroup,old)
+  if(!reduce.matches&&panel.animate)panel.animate([{opacity:.58,transform:'translateX('+(old<avGroup?'10':'-10')+'px)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'})
+  if(msg)msg.textContent=''
+  if(bar.getBoundingClientRect().top<0)bar.scrollIntoView({block:'start'})
+  return true
+ }else if(['avDefault','avReview','avLibrary'].includes(action)){
+  if(!avCommit())return true
+  const schema=avSchema(page,avOpt()),issue=avError(schema)
+  if(issue)return fail(issue)
+  if(action==='avDefault'){
+   if(!writeLocal('avDefaults1-'+info.key,schema.profile))return fail('可用存储不足，未能保存。')
+   const t=main.querySelector('[data-do="avDefault"]')
+   if(t)t.textContent='已存，下次启动生效'
+   return true
+  }
+  avSource=page;avDelete=-1;page=action
+ }else if(action==='avReset'){avState[info.key]=avSchema(page,{}).profile;avGroup=0}
+ else if(page!=='avLibrary')return false
+ else if(action==='avSave'){
+  const name=main.querySelector('#avName').value.trim()
+  if(!name)return fail('请输入模板名称。')
+  if(avStyles.some(s=>s.key===info.key&&s.name===name))return fail('已有同名模板，请换一个名称。')
+  const list=[{name,key:info.key,v:avSchema(avSource,avOpt()).profile},...avStyles]
+  if(!writeLocal(avStylesKey,list))return fail('存储空间不足，请稍后重试。')
+  avStyles=list;avDelete=-1
+ }else if(action==='avAsk')avDelete=+i
+ else if(action==='avKeep')avDelete=-1
+ else if(action==='avDelete'&&avDelete===+i){
+  const list=avStyles.filter((s,k)=>k!==+i)
+  if(!writeLocal(avStylesKey,list))return fail('未能更新本地模板。')
+  avStyles=list;avDelete=-1
+ }else if(action==='avUse'||action==='avSample'){
+  const selected=(action==='avUse'?avStyles:avBuiltins(info))[+i]
+  if(!selected||selected.key&&selected.key!==info.key)return false
+  avState[info.key]=avSchema(avSource,selected.v).profile
+  avGroup=0;page=avSource
+ }else return false
+ render()
+ window.scrollTo(0,0)
+ return true
+}
 const realTools=[
  ['photo',1,'图片转换','JPG、PNG、WebP'],
  ['pdfPages',4,'PDF 转图片','逐页生成 PNG，打包为 ZIP'],
@@ -756,8 +1108,10 @@ const realTools=[
  ['dataFiles',6,'表格与字幕','CSV、TSV、JSON、SRT、VTT'],
  ['joinPDF',4,'合并 PDF','重新渲染页面，按序合成 PDF'],
  ['decode',3,'解码为 WAV','音乐或视频转 16 位 PCM'],
- ['joinMedia',2,'拼接音视频','兼容的 AAC 或 MP4 文件']
+ ['joinMedia',2,'快速拼接音视频','同规格 AAC 或 MP4，保留原编码'],
+ ...Object.keys(avTools).map(id=>[id,...avTools[id].slice(1)])
 ]
+function toolList(...ids){return toolRows(ids.map(id=>realTools.find(x=>x[0]===id)))}
 function toolRows(items){
  return '<div class="panel">'+items.map(([id,i,title,sub])=>btn(id,tile(i)+'<span>'+title+'<small>'+sub+'</small></span><span class="end">'+icon(11,16)+'</span>','row')).join('')+'</div>'
 }
@@ -769,7 +1123,7 @@ const nativeSets={
  joinMedia:[[25,'AAC 拼接 → M4A','按顺序连接首条 AAC 音轨。采样率、声道与编码配置必须一致。'],[26,'视频拼接 → MP4','视频需为相同尺寸、方向及配置的 H.264 或 HEVC。所有片段均无声或均带相同配置的 AAC 音轨。']]
 }
 let nativeChoices=readLocal('nativeChoices',{})||{}
-const realPages=['photo','photos','pdfPages','soundTrack','muteVideo','local',...Object.keys(nativeSets)]
+const realPages=['photo','photos','pdfPages','soundTrack','muteVideo','local',...Object.keys(nativeSets),...Object.keys(avTools)]
 let toolParent='home',photoSection='photo',deletePhoto=-1
 const photoSettings=()=>[photoType,photoQuality,photoLimit,turn,mirror,tone]
 const validPhoto=v=>Array.isArray(v)&&v.length===6&&v.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=[2,2,2,3,2,3][i])
@@ -1172,9 +1526,9 @@ function showChoices(trigger,k){
  dlg.className='chooser'
  const title=control.getAttribute('aria-label')
  dlg.setAttribute('aria-label',title)
- const format=k==='source'||k==='target'||k==='输出格式'
+ const format=k==='source'||k==='target'||k==='输出格式'||k==='av-format'
  const list=Array.from(control.options)
- const data=nativeSets[page]?fileFields()[k]:['photo','photos','pdfPages'].includes(page)?photoData[k]:page==='local'?(k==='localMode'?nativeModes:k==='localExtra'?extraOptions[nativeMode]:nativeOptions[nativeMode]):page==='merge'?(mergeFields().find(z=>z[0]===k)||[])[1]:page==='policy'?[['各自设置','保留每个文件单独选择的设置。'],...findField(k.slice(1))[1]]:(findField(k)||[])[1]
+ const data=k.startsWith('av-')?avGroups[avGroup].fields.find(f=>'av-'+f.key===k).options.map(z=>z.slice(1)):nativeSets[page]?fileFields()[k]:['photo','photos','pdfPages'].includes(page)?photoData[k]:page==='local'?(k==='localMode'?nativeModes:k==='localExtra'?extraOptions[nativeMode]:nativeOptions[nativeMode]):page==='merge'?(mergeFields().find(z=>z[0]===k)||[])[1]:page==='policy'?[['各自设置','保留每个文件单独选择的设置。'],...findField(k.slice(1))[1]]:(findField(k)||[])[1]
  dlg.innerHTML='<div class="between top"><h3>'+title+' · '+list.length+' 项</h3>'+btn('closePicker','完成','low')+'</div><div class="pickHint">'+(format?'选择格式，查看用途与兼容性':'对比各项效果，点选后立即生效')+'</div>'+(list.length>6?'<input type="search" class="filterChoice" placeholder="筛选选项或说明" aria-label="筛选选项">':'')+'<div class="scroll">'+list.map((opt,n)=>{
  const val=opt.value
  const d=k==='source'?sourceNote(val)+(info[val]?' '+info[val]:''):k==='target'?formatNote(val)+(info[val]||''):(data&&data[n]&&data[n][1]||'')+(k==='输出格式'&&info[val]?' '+info[val]:'')
@@ -1347,11 +1701,11 @@ Object.assign(l.style,box(target))
 if(old&&old!==target&&!reduce.matches)l.animate([box(old),{transform:'scale(1.08,.94)',offset:.55},Object.assign(box(target),{transform:'scale(1)'})],{duration:410,easing:'cubic-bezier(.22,.86,.25,1.08)'})
 }
 function glass(prev){
-const next=realPages.includes(page)||page==='styles'?Math.max(0,['home','toolbox','bulk'].indexOf(toolParent)):['joinMedia','joinPDF','bulk','photos','local','merge','mergeReview'].includes(page)||page==='batch'||editing.length||['reviewAll','policy','done','add','audit'].includes(page)?2:page==='saved'||page==='history'||page==='result'?3:nativeSets[page]||['pdfPages','soundTrack','muteVideo','toolbox','docs','dataFiles','decode'].includes(page)||page==='tools'||page==='pick'||(page==='edit'&&origin==='tools')?1:0
+const next=realPages.includes(page)||['styles','avLibrary','avReview'].includes(page)?Math.max(0,['home','toolbox','bulk'].indexOf(toolParent)):['joinMedia','joinPDF','bulk','photos','local','merge','mergeReview'].includes(page)||page==='batch'||editing.length||['reviewAll','policy','done','add','audit'].includes(page)?2:page==='saved'||page==='history'||page==='result'?3:nativeSets[page]||['pdfPages','soundTrack','muteVideo','toolbox','docs','dataFiles','decode'].includes(page)||page==='tools'||page==='pick'||(page==='edit'&&origin==='tools')?1:0
 nav.querySelectorAll('button').forEach((b,i)=>{b.classList.toggle('on',i===next);b.setAttribute('aria-current',i===next?'page':'false')})
 lens(nav,next,navIndex);navIndex=next
 const bar=main.querySelector('.tabs')
-if(bar)lens(bar,Object.keys(grouped).indexOf(active),prev)
+if(bar)lens(bar,avTools[page]?avGroup:Object.keys(grouped).indexOf(active),prev)
 }
 function switchGroup(g){
 if(g===active||!grouped[g])return
@@ -1364,12 +1718,12 @@ glass(old)
 if(!reduce.matches)panel.animate([{opacity:.55,transform:'translateX('+(Object.keys(grouped).indexOf(active)>old?14:-14)+'px)'},{opacity:1,transform:'none'}],{duration:290,easing:'ease-out'})
 }
 let finger
-main.addEventListener('touchstart',e=>{finger=page==='edit'&&e.touches.length===1&&e.target.closest('.tabs,.tabs+.panel')&&!e.target.closest('input,select')?e.touches[0]:null},{passive:true})
+main.addEventListener('touchstart',e=>{finger=(page==='edit'||avTools[page])&&e.touches.length===1&&e.target.closest('.tabs,.tabs+.panel')&&!e.target.closest('input,select')?e.touches[0]:null},{passive:true})
 main.addEventListener('touchend',e=>{
-if(!finger||page!=='edit')return
+if(!finger||page!=='edit'&&!avTools[page])return
 const dx=e.changedTouches[0].clientX-finger.clientX,dy=e.changedTouches[0].clientY-finger.clientY
 finger=null
-if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*2){const gs=Object.keys(grouped);switchGroup(gs[gs.indexOf(active)+(dx<0?1:-1)])}
+if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*2){if(avTools[page]){avActions('avTab',avGroup+(dx<0?1:-1));return}const gs=Object.keys(grouped);switchGroup(gs[gs.indexOf(active)+(dx<0?1:-1)])}
 },{passive:true})
 if(window.ResizeObserver)new ResizeObserver(()=>glass()).observe(root)
 else window.addEventListener('resize',()=>glass())
@@ -1379,15 +1733,18 @@ let html=''
 if(['batch','add','policy','reviewAll','audit','done'].includes(page))html=({batch:queue,add:addScreen,policy,reviewAll:reviewBatch,audit,done:completed})[page]()
 if(page==='home')html=`<header><div style="display:flex;align-items:center;gap:9px"><span style="background:var(--brand);color:white;border-radius:11px;padding:6px">${icon(8,22)}</span>轻转</div>${btn('help',icon(15),'','使用帮助')}</header>
 <div class="hero">${root.querySelector('template').innerHTML}<h2>本地图片转换</h2><small>JPG · PNG · WebP</small>${btn('photo',icon(1,18)+'转换图片')}</div>
-<div class="between section"><h3>常用工具</h3>${btn('toolbox','全部工具'+icon(11,15),'more')}</div>${toolRows(realTools.slice(1,5))}`
+<div class="between section"><h3>常用工具</h3>${btn('toolbox','全部工具'+icon(11,15),'more')}</div>${toolList('videoConvert','audioConvert','pdfPages','local')}`
 if(page==='tools'||page==='pick')html=head(page==='tools'?'格式演示库':'选择示例文件')+'<input type="search" aria-label="搜索源格式" placeholder="搜索源格式或分类，如 HEIC、字幕"><div class="section between">17 个分类 · '+total+' 种源格式</div><div class="panel" id="qList">'+library(query)+'</div>'
 if(page==='history')html=records()
 if(['photo','photos','pdfPages'].includes(page))html=photoPage()
 if(['soundTrack','muteVideo'].includes(page))html=trackPage()
 if(nativeSets[page])html=filesPage()
-if(page==='toolbox')html=head('本地工具')+toolRows(realTools)+section('实验室')+'<div class="panel"><small>仅展示未来功能的交互，不可转换真实文件。</small>'+btn('tools','查看格式与参数演示 '+icon(11,16),'return')+'</div>'
+if(avTools[page])html=avForm()
+if(page==='avReview')html=avReview()
+if(page==='avLibrary')html=avLibrary()
+if(page==='toolbox')html=head('本地工具')+section('音频与视频')+toolList('videoConvert','audioConvert','soundTrack','muteVideo','decode','joinMedia')+section('批量转码与合并')+toolList('videoBatch','audioBatch','videoJoin','audioJoin')+section('图片与文档')+toolList('photo','photos','pdfPages','joinPDF','local','docs','dataFiles')+section('实验室')+'<div class="panel"><small>仅展示未来功能的交互，不可转换真实文件。</small>'+btn('tools','查看格式与参数演示 '+icon(11,16),'return')+'</div>'
 if(page==='saved')html=head('导出记录')+'<div class="panel"><div class="setting">最近 100 份本地输出<small>可打开、分享或移除记录。删除记录不会删除输出文件。文件移走或授权过期后，请使用系统文件管理器。</small></div></div><a class="localLaunch" href="qingzhuan://records">查看本地导出记录</a>'+btn('history','查看演示记录','return')
-if(page==='bulk')html=head('批量工具')+toolRows([realTools[5],realTools[4],realTools[8],realTools[10],realTools[1]])+btn('batch','实验室 · 模拟队列（不生成文件）','return')
+if(page==='bulk')html=head('批量工具')+section('批量转换')+toolList('videoBatch','audioBatch','photos','pdfPages')+section('合并与打包')+toolList('videoJoin','audioJoin','joinMedia','local','joinPDF')+btn('batch','实验室 · 模拟队列（不生成文件）','return')
 
 if(page==='local')html=nativePage()
 if(page==='styles')html=photoLibrary()
@@ -1400,7 +1757,7 @@ if(page==='result'){
 const [i,s,f,time,v]=history[record]
 html=head('转换详情')+'<div class="center" style="padding:22px 0"><div style="margin:0 auto 12px;background:#14b788;color:white;border-radius:50%;width:55px;height:55px;display:grid;place-items:center">'+icon(14,30)+'</div><h2>模拟转换完成</h2><small>'+time+' · 未生成真实文件</small></div><div class="panel">'+[['源文件',history[record][6]||bases[i]+'.'+s.toLowerCase()],['输出名称',history[record][5]||name(i,f,v)],...Object.entries(v||{})].map(([k,x])=>'<div class="between setting">'+k+'<b>'+x+'</b></div>').join('')+'</div>'+(s==='合并'?btn('batch','返回批量','primary'):btn('again','调整参数','primary'))+btn('home','返回首页','return')
 }
-if(page==='help')html=head('帮助与隐私')+'<div class="panel" style="padding:20px;line-height:1.8"><h3>轻转 1.0.1 · Android</h3>首页与本地工具可处理真实文件。实验室的参数、格式和模拟队列仅用于演示。<br><br><h3>本机处理</h3>应用不申请联网权限。系统文件选择器中的云盘可能自行联网。保存前会使用临时空间，大文件请保持应用在前台。<br><br><h3>记录与授权</h3>设备上保留最近 100 项输出的文件名、位置、大小、时间及读取授权。删除记录会尝试释放授权，文件不受影响。图片模板、上次使用的参数与演示设置仅存本机。分享由你选择的应用完成。临时文件在任务结束后尝试删除，异常退出的缓存将在后续启动时清理超过 24 小时的项目。</div>'
+if(page==='help')html=head('帮助与隐私')+'<div class="panel" style="padding:20px;line-height:1.8"><h3>轻转 1.1.0 · Android</h3>首页与本地工具可处理真实文件。实验室的参数、格式和模拟队列仅用于演示。<br><br><h3>本机处理</h3>应用不申请联网权限。系统文件选择器中的云盘可能自行联网。保存前会使用临时空间，大文件请保持应用在前台。<br><br><h3>记录与授权</h3>设备上保留最近 100 项输出的文件名、位置、大小、时间及读取授权。删除记录会尝试释放授权，文件不受影响。图片和音视频模板、默认参数与演示设置仅存本机。分享由你选择的应用完成。临时文件在任务结束后尝试删除，异常退出的缓存将在后续启动时清理超过 24 小时的项目。<br><br><h3>音视频处理</h3>使用 FFmpegKit Full 8.1.9 与 FFmpeg，在 64 位 ARM 或 x86_64 设备上离线转码。处理时会复制所选源文件至私有缓存。请使用有权处理的本地文件。转码在前台进行，取消会移除临时输出。<a class="avMore" href="qingzhuan://media-notices">查看音视频开源组件与许可</a></div>'
 main.innerHTML=html;glass()
 writeLocal('qzHistory',history)
 const dlg=main.querySelector('#deleteDialog')
@@ -1411,6 +1768,7 @@ const findField=k=>flat().find(z=>z[0]===k)
 function reset(){vals={};active='常用设置'}
 function start(i,s){idx=i;src=s||words(sources[i])[0];out=targetList()[0];reset();page='edit'}
 root.addEventListener('input',e=>{const el=e.target
+if(el.dataset.av){avUpdateNumber(el);return}
 if(el.id==='mergedTitle'){mergeTitle=el.value.replace(/[\\/:*?"<>|]/g,'_');el.value=mergeTitle;return}
 if(['number','range'].includes(el.type)){
 if(!el.validity.valid||el.value==='')return
@@ -1424,6 +1782,7 @@ if(e.target.type==='search'){query=e.target.value;main.querySelector('#qList').i
 root.addEventListener('change',e=>{
 const k=e.target.dataset.key,x=e.target.value
 if(!k)return
+if(k.startsWith('av-')){avSelect(k,e.target.selectedIndex);return}
 if(nativeSets[page]){nativeChoices[page+(k==='detail'?'Detail':'')]=e.target.selectedIndex;writeLocal('nativeChoices',nativeChoices);render();return}
 if(page==='pdfPages'&&k==='pdfLimit'){pdfLimit=e.target.selectedIndex;writeLocal('pdfLimit',pdfLimit);render();return}
 if(['photo','photos'].includes(page)){if(k==='photoType')photoType=e.target.selectedIndex;else if(k==='photoQuality')photoQuality=e.target.selectedIndex;else if(k==='turn')turn=e.target.selectedIndex;else if(k==='mirror')mirror=e.target.selectedIndex;else if(k==='tone')tone=e.target.selectedIndex;else photoLimit=e.target.selectedIndex;render();return}
@@ -1448,7 +1807,7 @@ if(control)control.focus({preventScroll:true})
 root.addEventListener('click',e=>{
 const b=e.target.closest('button');if(!b||!b.dataset.do)return
 const [a,x,s]=b.dataset.do.split(':')
-if(photoActions(a,x)||realNavigation(a))return
+if(avActions(a,x)||photoActions(a,x)||realNavigation(a))return
 if(a==='choose'){showChoices(b,x);return}
 if(mergeAction(a,x,s))return
 if(a==='removeRecord'){pendingRecord=x==='all'?x:+x;render();return}

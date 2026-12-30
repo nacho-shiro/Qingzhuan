@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.qingzhuan" android:versionCode="10" android:versionName="1.0.1">
+    package="app.qingzhuan" android:versionCode="11" android:versionName="1.1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
-    <application android:icon="@drawable/icon" android:label="轻转" android:allowBackup="false"
+    <application android:icon="@drawable/icon" android:label="轻转" android:allowBackup="false" android:extractNativeLibs="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
         <activity android:name="app.qingzhuan.MainActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize"
