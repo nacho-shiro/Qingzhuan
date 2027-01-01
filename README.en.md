@@ -4,7 +4,9 @@
 
 Releases marked **Pre-release** are preview builds. Choose the APK for the intended version and verify it against the checksums on the same release page.
 
-Qingzhuan 1.1.0 offers offline tools with a Chinese interface for Android 8.0 and later on 64-bit ARM and x86_64 systems. There is no 32-bit package in this release. Use an up-to-date Android System WebView for the full interface. No account or internet permission is required. External file providers and share targets may communicate independently.
+Qingzhuan 1.1.1 offers offline tools with a Chinese interface for Android 8.0 and later on 64-bit ARM and x86_64 systems. There is no 32-bit package in this release. Use an up-to-date Android System WebView for the full interface. No account or internet permission is required. External file providers and share targets may communicate independently.
+
+Version 1.1.1 fixes a brief pause at the start of AVI exports with MP3 audio. Install the update over 1.1.0 to keep your settings. If an existing export has this issue, convert the original video again.
 
 The stable app ID is `app.qingzhuan`. The preview stays installed separately. Its files remain in their original folders. Settings, history, templates and document permissions are not migrated.
 

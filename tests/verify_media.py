@@ -65,6 +65,22 @@ def hevc_headers(path):
     assert re.search(r"diff_cu_qp_delta_depth\s+1 = 0", trace), path.name
 
 
+def avi_timeline(path, name, fps, seconds, audio_rate):
+    # Inspect the decoder's input timestamps. Frame counts alone miss empty
+    # slots at the beginning, and constant-rate output could fill them in.
+    trace = ffmpeg(path, "-an", "-vf", "showinfo", "-fps_mode", "passthrough",
+                   "-f", "null", "-").stderr.decode("utf8", "replace")
+    pts = [int(n) for n in re.findall(r"\bn:\s*\d+\s+pts:\s*(-?\d+)\s", trace)]
+    assert re.search(rf"config in time_base:\s*1/{fps}\b", trace), name
+    assert pts == list(range(fps*seconds)), (name, "AVI frame timestamps", pts[:8], len(pts), pts[-1:])
+    info = log[name]
+    assert info.get("hz") == audio_rate and info.get("audio") == ("mp3" if audio_rate else None), name
+    if audio_rate:
+        audio = pcm(path)
+        assert abs(len(audio)/48000 - seconds) < .09, name
+    info.update(frames=len(pts), fps=fps, first_pts=pts[0], last_pts=pts[-1])
+
+
 def tone(samples, hz):
     # Estimate the peak using positive-going zero crossings away from fades.
     data = samples[24000:72000]
@@ -86,14 +102,19 @@ expected_video = {
     "short.apng": ("apng", None), "hevc.mp4": ("hevc", "aac"), "vp8.webm": ("vp8", "opus"),
     "rotated.mp4": ("h264", None), "combined.mp4": ("h264", "aac"), "edited.mp4": ("h264", "aac"),
     "moving-hevc.mov": ("hevc", None), "moving-hevc.mkv": ("hevc", "aac"), "moving-hevc.mp4": ("hevc", None),
-    "combined-hevc.mkv": ("hevc", "aac")
+    "combined-hevc.mkv": ("hevc", "aac"),
+    "trimmed.avi": ("mpeg4", "mp3"), "muted.avi": ("mpeg4", None), "combined.avi": ("mpeg4", "mp3")
 }
+avi_cases = {"short.avi": (12, 1, 48000), "trimmed.avi": (30, 2, 44100),
+             "muted.avi": (30, 1, None), "combined.avi": (60, 2, 32000)}
 for name, codec in expected_audio.items():
     decode(root/name)
     assert log[name].get('audio') == codec and 'video' not in log[name], (name, log[name])
 for name, pair in expected_video.items():
     decode(root/name)
     assert (log[name].get("video"), log[name].get("audio")) == pair, (name, log[name])
+    if name in avi_cases:
+        avi_timeline(root/name, name, *avi_cases[name])
     if pair[0] == "hevc":
         hevc_headers(root/name)
         if name.startswith("moving-"):
@@ -111,7 +132,7 @@ for name in ["left.wav", "right.wav", "track2.wav"]:
         assert max(rms(samples[:2400]), rms(samples[-2400:])) < level * .2
         log[name]["steady_rms"] = round(level)
 assert log["float.wav"]["hz"] == 96000 and log["voice.mp3"]["layout"] == 'mono'
-for name in ("combined.mp4", "combined-hevc.mkv"):
+for name in ("combined.mp4", "combined-hevc.mkv", "combined.avi"):
     joined = pcm(root/name)
     assert abs(len(joined)-96000) < 3500
     assert rms(joined[9000:38000]) > 1000 and rms(joined[58000:87000]) < 20
@@ -123,9 +144,9 @@ assert 19 <= frames <= 21 and len(pixels)%stride == 0
 assert max(abs(v-128) for v in pixels[320*180:stride]) < 6
 assert abs(len(pcm(root/'edited.mp4'))/48000-frames/20) < .09
 log['edited.mp4']['frames'] = frames
-for stem, ext in [('audio', 'flac'), ('video', 'mp4'), ('hevc', 'mp4')]:
+for stem, ext in [('audio', 'flac'), ('video', 'mp4'), ('hevc', 'mp4'), ('avi', 'avi')]:
     with ZipFile(root/(stem+'.zip')) as z, TemporaryDirectory() as folder:
-        prefix = 'video' if stem == 'hevc' else stem
+        prefix = 'audio' if stem == 'audio' else 'video'
         assert z.testzip() is None and z.namelist() == [f"{prefix}-{n:03d}.{ext}" for n in (1, 2)]
         for n in z.namelist():
             p=Path(folder)/n
@@ -133,6 +154,10 @@ for stem, ext in [('audio', 'flac'), ('video', 'mp4'), ('hevc', 'mp4')]:
             decode(p, stem+'.zip/'+n)
             if stem == 'audio':
                 assert log[stem+'.zip/'+n]['audio']=='flac'
+            elif stem == 'avi':
+                name = 'avi.zip/'+n
+                assert log[name]['video']=='mpeg4'
+                avi_timeline(p, name, 15, 1, 44100 if n == 'video-001.avi' else None)
             elif stem == 'hevc':
                 assert log[stem+'.zip/'+n]['video']=='hevc'
                 hevc_headers(p)
@@ -140,4 +165,4 @@ for stem, ext in [('audio', 'flac'), ('video', 'mp4'), ('hevc', 'mp4')]:
                 assert log[stem+'.zip/'+n]['video']=='h264'
 if args.report:
     args.report.write_text(json.dumps(log,indent=2,ensure_ascii=False)+'\n',encoding='utf8')
-print("PASS",len(log),"independent file decodes, ZIP order, 440/880/660 Hz, volume, fades, mute padding, 2x sync, grayscale and output geometry.")
+print("PASS",len(log),"independent file decodes, AVI timestamps, ZIP order, 440/880/660 Hz, volume, fades, mute padding, 2x sync, grayscale and output geometry.")

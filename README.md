@@ -2,7 +2,7 @@
 
 在 Android 手机上转换图片、整理 PDF、提取文档正文与处理音视频。使用系统文件选择器，结果保存在你选的位置。无需账号，不申请网络权限。
 
-**[下载轻转 1.1.0 APK](https://github.com/nacho-shiro/Qingzhuan/releases/download/v1.1.0/Qingzhuan-1.1.0.apk)** · **[Android 下载与版本说明](https://github.com/nacho-shiro/Qingzhuan/releases)** · [English](README.en.md) · [隐私说明](PRIVACY.md) · [变更记录](CHANGELOG.md) · [反馈](https://github.com/nacho-shiro/Qingzhuan/issues)
+**[下载轻转 1.1.1 APK](https://github.com/nacho-shiro/Qingzhuan/releases/download/v1.1.1/Qingzhuan-1.1.1.apk)** · **[Android 下载与版本说明](https://github.com/nacho-shiro/Qingzhuan/releases)** · [English](README.en.md) · [隐私说明](PRIVACY.md) · [变更记录](CHANGELOG.md) · [反馈](https://github.com/nacho-shiro/Qingzhuan/issues)
 
 <p align="center">
 <img src="docs/home.png" width="30%" alt="轻转首页，图片转换与常用工具">
@@ -12,7 +12,9 @@
 
 ## 安装与第一次使用
 
-1. 轻转 1.1.0 适用于 Android 8.0 及以上的 **64 位 ARM 或 x86_64 系统**，不提供 32 位安装包。建议更新 Android System WebView。标有 Pre-release 的版本是预览版。请先核对版本，再选择 Release 附件里的 `.apk`，核对同页 `SHA256SUMS.txt`。源码压缩包和 CI 未签名产物不用于直接安装。
+**1.1.1 修复了带声音的 AVI 开头短暂停顿的问题。** 已安装 1.1.0 正式版的用户可直接覆盖升级。若之前导出的 AVI 有停顿，请从原片重新导出。
+
+1. 轻转 1.1.1 适用于 Android 8.0 及以上的 **64 位 ARM 或 x86_64 系统**，不提供 32 位安装包。建议更新 Android System WebView。标有 Pre-release 的版本是预览版。请先核对版本，再选择 Release 附件里的 `.apk`，核对同页 `SHA256SUMS.txt`。源码压缩包和 CI 未签名产物不用于直接安装。
 2. 在首页选「视频转换」「音频转换」或「转换图片」，也可到「工具」和「批量」选择其他操作。音视频设置底部有「核对导出详情」，确认后用系统选择器打开文件。
 3. 导出前核对实际大小和相关参数，再选择一个新文件名。打开「记录」查看、分享或移除条目。移除记录不会删除输出文件。
 4. 处理时请保持前台，保留原件并预留空间。多选后可以在读取文件名时取消。写入失败时，若临时结果仍有效，可尝试「另存为」。请检查原位置是否有不完整的文件。

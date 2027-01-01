@@ -37,16 +37,32 @@ final class MediaSmoke {
   try{new MediaOptions(mode,settings);throw new AssertionError("Bad parameters accepted "+settings);}
   catch(JSONException expected){}
  }
+ // Count the time slots recorded by the muxer, including any empty frames.
+ // These small fixtures all use the ordinary RIFF / AVI / LIST hdrl header.
+ private void aviFrames(File file,int expected)throws IOException{
+  try(RandomAccessFile f=new RandomAccessFile(file,"r")){
+   check(f.readInt()==0x52494646); // RIFF
+   f.seek(8);
+   check(f.readInt()==0x41564920&&f.readInt()==0x4c495354); // AVI, LIST
+   f.seek(20);
+   check(f.readInt()==0x6864726c&&f.readInt()==0x61766968); // hdrl, avih
+   f.seek(48);
+   int actual=Integer.reverseBytes(f.readInt());
+   if(actual!=expected)throw new AssertionError("AVI header reports "+actual+" frame slots, expected "+expected);
+  }
+ }
  private void archive(File file,int count,String codec)throws Exception{
   boolean video=!codec.equals("flac");
+  String ext=codec.equals("mpeg4")?"avi":video?"mp4":"flac";
   try(ZipInputStream in=new ZipInputStream(new FileInputStream(file))){
    for(int i=1;i<=count;i++){
     ZipEntry entry=in.getNextEntry();
-    check(entry!=null&&entry.getName().equals(String.format(Locale.ROOT,(video?"video":"audio")+"-%03d."+(video?"mp4":"flac"),i)));
+    check(entry!=null&&entry.getName().equals(String.format(Locale.ROOT,(video?"video":"audio")+"-%03d."+ext,i)));
     File item=new File(suite.dir,"item-"+entry.getName());
     try(FileOutputStream os=new FileOutputStream(item)){m.copy(in,os);}
     MediaExport.Probe p=probe(item);
     check((video?p.videoCodec():p.audioCodec()).equals(codec));
+    if(codec.equals("mpeg4"))aviFrames(item,15);
     in.closeEntry();
    }
    check(in.getNextEntry()==null);
@@ -91,8 +107,10 @@ final class MediaSmoke {
   }
   for(String name:new String[]{"mp4","mov","mkv","webm","avi","gif","apng"}){
    String settings=new JSONObject().put("format",name).put("fps",12).put("vRate",350).toString();
-   MediaExport.Probe p=probe(sample("short."+name,export(VIDEO,settings,video)));
+   File clip=sample("short."+name,export(VIDEO,settings,video));
+   MediaExport.Probe p=probe(clip);
    check(p.width()==160&&p.height()==90&&(p.voice==null)==(name.equals("gif")||name.equals("apng")));
+   if(name.equals("avi"))aviFrames(clip,12);
   }
   for(String settings:new String[]{"{\"format\":\"mp4\",\"codec\":\"hevc\"}","{\"format\":\"webm\",\"codec\":\"vp8\"}"}){
    boolean hevc=settings.contains("hevc");
@@ -105,6 +123,7 @@ final class MediaSmoke {
   check(section.hz()==16000&&section.channels()==1&&Math.abs(section.length-600)<80);
   archive(sample("audio.zip",export(AUDIO_BATCH,"{\"format\":\"flac\"}",video,first)),2,"flac");
   archive(sample("video.zip",export(VIDEO_BATCH,"{\"format\":\"mp4\",\"fps\":24}",video,second)),2,"h264");
+  aviTiming(video,second,moving);
   cancelHevc(moving);
   File batch=export(VIDEO_BATCH,"{\"format\":\"mp4\",\"codec\":\"hevc\",\"fps\":24,\"vRate\":500}",video,second);
   archive(sample("hevc.zip",batch),2,"hevc");
@@ -136,6 +155,17 @@ final class MediaSmoke {
   m.clear();
   File[] leftovers=m.host.getCacheDir().listFiles((dir,name)->name.startsWith("media-")&&name.endsWith(".tmp"));
   check(leftovers!=null&&leftovers.length==0);
+ }
+
+ private void aviTiming(File video,File silent,File moving)throws Exception{
+  File cut=export(VIDEO,"{\"format\":\"avi\",\"fps\":30,\"sample\":44100,\"edge\":320,\"startMs\":200,\"endMs\":2200}",moving);
+  aviFrames(sample("trimmed.avi",cut),60);
+  File muted=export(VIDEO,"{\"format\":\"avi\",\"fps\":30,\"sound\":0}",video);
+  aviFrames(sample("muted.avi",muted),30);
+  File joined=export(JOIN_VIDEO,"{\"format\":\"avi\",\"fps\":60,\"sample\":32000,\"edge\":320}",video,silent);
+  aviFrames(sample("combined.avi",joined),120);
+  File batch=export(VIDEO_BATCH,"{\"format\":\"avi\",\"fps\":15,\"sample\":44100}",video,silent);
+  archive(sample("avi.zip",batch),2,"mpeg4");
  }
 
  private void editing(File moving)throws Exception{

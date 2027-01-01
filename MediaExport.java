@@ -325,6 +325,9 @@ final class MediaExport {
    a.plus("-ac",Integer.toString(count));
   }else a.plus("-an");
   if(opt.fastStart&&opt.is("mp4","mov","m4a","alac"))a.plus("-movflags","+faststart");
+  // MP3 priming starts before zero. Shifting all streams to compensate
+  // makes AVI insert empty frame slots after the first video frame.
+  if(opt.is("avi")&&withAudio)a.plus("-avoid_negative_ts","disabled");
   // Matroska needs the codec data up front. Reuse the first frame's
   // headers without transcoding the tracks a second time.
   File encoded=rewrap?temporary():out;

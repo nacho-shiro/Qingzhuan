@@ -1,6 +1,12 @@
-# 轻转 1.1.0 · Android
+# 轻转 1.1.1 · Android
 
-**[下载 Qingzhuan-1.1.0.apk](https://github.com/nacho-shiro/Qingzhuan/releases/download/v1.1.0/Qingzhuan-1.1.0.apk)**　适用于 Android 8.0 及以上的 **64 位 ARM 或 x86_64 系统**。本版没有 32 位安装包。建议更新 Android System WebView。无需账号，应用不申请网络权限。
+**[下载 Qingzhuan-1.1.1.apk](https://github.com/nacho-shiro/Qingzhuan/releases/download/v1.1.1/Qingzhuan-1.1.1.apk)**　适用于 Android 8.0 及以上的 **64 位 ARM 或 x86_64 系统**。本版没有 32 位安装包。建议更新 Android System WebView。无需账号，应用不申请网络权限。
+
+## 修复 AVI 开头短暂停顿
+
+带 MP3 音轨的 AVI 在开头可能多停留 1 至 3 帧。本版修正了封装时的时间戳，适用于单文件转换、裁剪、批量转换和视频合并。静音视频和其他格式沿用原来的处理方式。
+
+**从 1.1.0 升级时，请直接安装新版 APK，无需卸载。** 更新不会改写已保存的文件。如果之前导出的 AVI 有停顿，请从原片重新导出。
 
 ## 从手机里的视频开始
 
@@ -8,7 +14,7 @@
 2. 在「剪辑」填写开始和结束秒数。结束时间填 0 表示一直到片尾。点击设置底部的「核对导出详情」，确认参数后选文件。
 3. 转换完成后查看实际字节数、时长和轨道信息。系统播放器支持时，可以先试听或预览，再选择保存位置。
 
-## 这次新增了什么
+## 音视频功能
 
 - **音频**　MP3、M4A（AAC）、WAV、FLAC、Opus、OGG（Vorbis）、AAC、AIFF、ALAC（M4A）、WMA 共 10 种方案，可选择音轨、声道、采样率、位深、音量、动态均衡和淡入淡出。
 - **视频与动图**　支持 MP4、MOV、MKV、WebM、AVI、GIF 和 APNG。按格式选择 H.264、H.265、VP9、VP8 或 MPEG-4 Part 2，调整码率、分辨率、帧率、旋转、镜像、色彩和速度。
@@ -17,13 +23,13 @@
 
 ## 升级和使用须知
 
-- 已安装同签名 `app.qingzhuan` 1.0.x 的兼容设备可直接更新，请勿提前卸载。0.7.0 预览版可与本版并存，记录、模板与文档授权独立保存。
+- 正式版包名为 `app.qingzhuan`。0.7.0 预览版可与本版并存，记录、模板与文档授权独立保存。
 - 请保持应用在前台，为临时副本及成品留出空间。长视频、4K 和 H.265 编码耗时较长。先用短片段试转，再处理原片。转码输出一条选定音轨，视频采用 8 位输出，不保留 HDR、内嵌字幕、封面、章节或原始标签。
 - 动图无声，最长 30 秒且不超过 600 帧。ZIP 和动图不提供内置试听或视频预览。受保护内容和网络播放列表不受支持。「实验室」仍使用示例数据。
-- 本版在 x86_64 模拟器上验收，覆盖 Android 8、11、15 和 16。ARM64 库已做打包和结构检查，尚未在 ARM64 真机复测本版。不同手机的解码能力、可用空间与文件提供方可能影响结果。
+- 本版已在 ARM64 真机和 x86_64 模拟器上用独立 QA 包测试。两端各导出 46 份音视频成品，均通过 FFmpeg 7.1 和 9.0.2 解码检查，6 份 AVI 的逐帧时间戳均连续。测试使用自建短片，未覆盖长时间转码的发热和内存占用。
 
 ## 文件和校验
 
-安装时只需 APK。使用同页的 `SHA256SUMS.txt` 核对文件摘要。`Qingzhuan-1.1.0-source.zip` 是轻转源码，`Qingzhuan-1.1.0-media-sources.zip` 提供音视频组件源码、构建说明与许可。正式签名证书 SHA-256 为 `01c099a67eb22ce534ce74b68d59404594c9ff2ea1244f1f982d5dbeabc54bb2`。
+安装时只需 APK。使用同页的 `SHA256SUMS.txt` 核对文件摘要。`Qingzhuan-1.1.1-source.zip` 是轻转源码，`Qingzhuan-1.1.1-media-sources.zip` 提供音视频组件源码、构建说明与许可。正式签名证书 SHA-256 为 `01c099a67eb22ce534ce74b68d59404594c9ff2ea1244f1f982d5dbeabc54bb2`。
 
 [使用说明](../README.md) · [隐私说明](../PRIVACY.md) · [音视频运行库](../docs/media-runtime.md) · [反馈问题](https://github.com/nacho-shiro/Qingzhuan/issues)
